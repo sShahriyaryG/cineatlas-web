@@ -2,21 +2,22 @@
 
 [![CI](https://github.com/sShahriyaryG/cineatlas-web/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sShahriyaryG/cineatlas-web/actions/workflows/ci.yml)
 
-**v0.5.0 · The New CineAtlas · Development release**
+**v0.6.0 · The Cinema Archive · Development / portfolio release**
 
 CineAtlas is a full-stack movie discovery and catalog management platform evolved from an IMDb-style Python university project. It combines a relational movie catalog, reproducible data ingestion and enrichment, advanced search, a personal library and dashboard, user reviews, and role-based editorial workflows.
 
 ## Features
 
-- **Application workspace:** a personalized signed-in homepage, public film discovery, dedicated Explore and Library destinations, responsive navigation, and context-aware Back actions that preserve search state within a session.
-- **Modern Cinematheque:** a shared editorial design system with Light, Dark and System appearance modes, persistent browser preferences, semantic CSS tokens, and system typography.
-- **Account security:** persistent revocable sessions, HttpOnly browser cookies, Remember me, active-session management, password changes with inline feedback, authentication rate limits and security event logging. API clients can use bearer authentication.
-- **Discover:** title-first keyword search, optional synopsis/actor/director/combined scopes, relevance ranking, multiple genre filters (AND/OR), release-year and community-rating ranges, sorting and pagination.
-- **Explore:** dedicated, shareable movie and person pages, linked cast and crew, catalog filmographies, responsive poster cards and image fallbacks.
-- **Community:** registration and login, 1–10 movie ratings, reviews with spoiler controls, personal watchlist, private personal ratings, and genre-based recommendations.
-- **Editorial tools:** synopsis proposals and status tracking for editors; movie management, member/editor role management, proposal approval, review moderation and statistics for administrators.
-- **Data engineering:** Wikidata SPARQL-to-CSV ingestion, optional TMDB REST API enrichment, normalized genre/person/credit relationships, source identity tracking, field-level enrichment provenance, dry runs and repeat-import protection.
-- **Quality:** automated backend regression tests, frontend logic tests, TypeScript production builds, and a PostgreSQL migration/API smoke check in GitHub Actions.
+- **Personalized workspace:** signed-in homepage, Explore and Library destinations, responsive navigation, session-aware Back actions and Light, Dark and System appearance modes.
+- **Cinema catalog:** structured movie titles, aliases, release dates and status, production countries, original and spoken languages, age certifications, tags, soundtracks, quotations and trailers. Person records support biographies, aliases, dates, birthplace, independently sourced nationalities and filmographies. Metadata is optional where unavailable.
+- **Discovery directories:** browse films, people, genres, countries, languages and tags, with shareable category and record pages, linked cast/crew and responsive pagination.
+- **Unified search:** search movies and people together, with advanced movie filters for classifications, credited roles, release year, runtime and community ratings. Results and directory pages preserve navigable URLs.
+- **Personal library and reviews:** registration, 1–10 movie ratings, reviews with spoiler controls, review reports, a private watchlist, personal ratings and basic genre-based recommendations.
+- **Editor Workspace:** create movie/person drafts, propose new records or metadata/credit corrections, track submission status and review personal contribution history. Existing synopsis proposals share the unified contribution timeline.
+- **Admin Studio:** directly create/edit/delete movies and people, reconcile genres/countries/languages/tags, manage member/editor roles and account restrictions, moderate review reports, review editorial contributions and inspect administrative audit history. Admins see Admin Studio as their management destination; editors see Editor Workspace.
+- **Account security:** revocable browser sessions in HttpOnly cookies, Remember me, active-session management, password changes, authentication rate limits, security event logging and bearer authentication for API clients.
+- **Data engineering:** Wikidata SPARQL/CSV import, optional TMDB enrichment for linked movies and people, source identity tracking, provenance, manual metadata override protection, dry runs and repeat-import safeguards.
+- **Quality:** backend and frontend regression tests, a TypeScript production build, PostgreSQL 17 Alembic migration/API smoke checks in GitHub Actions, and separate QA acceptance testing.
 
 ## Architecture
 
@@ -58,13 +59,25 @@ docker compose up -d --build
 
 The backend applies Alembic migrations on startup. A fresh database starts without the locally imported catalog or user accounts. Populate the catalog using the optional pipeline below, or create movies through Admin Studio. Default Compose credentials and HTTP cookie settings are for local development only; do not expose this setup publicly. Use the same hostname for the web and API (the links above use `localhost`).
 
-To stop the containers while retaining the database, run `docker compose down`. Do not use `docker compose down -v` unless you intentionally want to delete the database volume. Back up important data before upgrades.
+To stop the containers while retaining the database, run `docker compose stop` (or `docker compose down` to remove containers without deleting named volumes). **Never use `docker compose down -v` unless you intentionally want to destroy the stored database.** Back up important data before upgrades.
 
-### Upgrading from v0.4
+### Upgrading an existing local catalog
 
-Back up PostgreSQL before applying the session-security migration (`0005_session_security`). After updating the source, rebuild both services with `docker compose up -d --build api web` and confirm the Alembic head. The migration adds session, authentication-attempt and security-event tables without replacing existing user or catalog records. Pre-upgrade login credentials are invalidated; sign in again using your existing username and password.
+Before rebuilding services after a release upgrade, stop API and frontend writes, back up PostgreSQL and confirm the backup is readable. For a standard Compose project, these PowerShell commands preserve the database volume:
 
-For local authentication and future HTTPS deployment requirements, see [Session security](docs/session-security.md). The default Compose configuration uses HTTP and explicitly trusted local frontend origins.
+```powershell
+docker compose stop api web
+docker compose up -d db
+docker compose exec db pg_dump -U cineatlas -d cineatlas -Fc -f /tmp/cineatlas-before-upgrade.dump
+docker compose exec db pg_restore -l /tmp/cineatlas-before-upgrade.dump
+New-Item -ItemType Directory -Force legacy | Out-Null
+docker compose cp db:/tmp/cineatlas-before-upgrade.dump ./legacy/cineatlas-before-upgrade.dump
+Get-Item ./legacy/cineatlas-before-upgrade.dump
+```
+
+Keep backups outside Git. After updating the source, run `docker compose up -d --build api web`; the API startup applies pending migrations. For v0.6.0 the expected Alembic head is **`0009_admin_audit`**. Inspect the logs, run the tests below and confirm your real catalog is present. The new release expands the schema and features but does not bundle or overwrite your existing database. Perform destructive catalog and account tests only against a **separate QA volume**. Do not run `backend/ci/database_smoke.py` on a populated database.
+
+Security requirements for deployment beyond localhost are documented in [Session security](docs/session-security.md). The default Compose configuration uses development credentials, HTTP cookies and trusted localhost frontend origins; it is not a production deployment configuration.
 
 ### Populate the catalog
 
@@ -99,7 +112,7 @@ Register a normal account in the web application and promote it locally using:
 docker compose exec api python create_admin.py YOUR_USERNAME
 ```
 
-Sign out and back in to access **Admin Studio**. Admins can promote members to editors; editors sign in to access **Editor Workspace** and submit synopsis proposals. Role checks are enforced on the server. Movie deletion removes associated data, so use disposable records when experimenting.
+Sign out and back in to access **Admin Studio**. Administrators publish catalog edits directly and can appoint editors, who use **Editor Workspace** to submit movie/person proposals. Editors cannot approve their own work; admin accounts can review eligible proposals. Role checks are enforced on the server. Deletion and classification merging can be destructive; use a separate QA database for experiments. See [Admin Studio](docs/admin-management.md) and [Editor contributions](docs/editor-contributions.md).
 
 ## Historical catalog integration results
 
@@ -127,9 +140,9 @@ docker compose exec web npm run build
 docker compose exec api alembic current
 ```
 
-The v0.5 application-shell acceptance run passed 71 backend tests and 31 frontend logic tests (102 automated regression tests total), including a successful frontend production build. The expected Alembic head is `0005_session_security`. Representative static CSS fixture checks were performed separately; they are not end-to-end React tests.
+The v0.6 Admin Studio acceptance cycle reported **119 backend tests and 53 frontend logic tests** passing before this release-only update, plus **40 manual Admin Studio acceptance checks**. The release also adds a version-consistency test; rely on your current local and CI results for the final counts. The expected Alembic head is **`0009_admin_audit`**. Logic tests and static checks do not replace browser end-to-end testing.
 
-GitHub Actions runs three jobs: backend tests (isolated SQLite), frontend tests/build, and PostgreSQL migration/API smoke checks against a disposable service database. The PostgreSQL smoke check covers migration/schema consistency, legacy genre backfill, catalog search, person filmographies, authentication/session revocation, private ratings and watchlists. Tests do not need live provider access or private API credentials. Never point the smoke script at your normal application database. See [Continuous integration](docs/continuous-integration.md).
+GitHub Actions runs three jobs: backend tests (isolated SQLite), frontend tests/build, and PostgreSQL migration/API smoke checks against a disposable service database. The PostgreSQL smoke check covers migration/schema consistency, legacy genre backfill, catalog search, person filmographies, authentication/session revocation, private ratings and watchlists, as well as v0.6 metadata, contributions and administration. Tests do not need live provider access or private API credentials. Never point the smoke script at your normal application database. See [Continuous integration](docs/continuous-integration.md).
 
 ## Project structure
 
@@ -154,16 +167,16 @@ compose.yaml                  Local multi-container environment
 
 ## Technical documentation
 
-- [Movie ingestion](docs/data-ingestion.md)
-- [Catalog data model](docs/catalog-model.md)
-- [Movie enrichment](docs/movie-enrichment.md)
-- [Catalog search](docs/catalog-search.md)
-- [Discovery UI](docs/discovery-ui.md)
-- [Continuous integration](docs/continuous-integration.md)
-- [Navigation and session isolation](docs/navigation-session.md)
-- [Authentication and session security](docs/session-security.md)
+- [Release history](CHANGELOG.md)
+- [Movie ingestion](docs/data-ingestion.md) and [TMDB enrichment](docs/catalog-enrichment-v2.md)
+- [Catalog data model](docs/catalog-model.md) and [structured metadata](docs/catalog-metadata.md)
+- [Discovery directories](docs/discovery-directory.md) and [unified search](docs/unified-search.md)
+- [Editor Workspace and contributions](docs/editor-contributions.md)
+- [Admin Studio](docs/admin-management.md)
+- [Navigation, session isolation and security](docs/navigation-session.md)
 - [Modern Cinematheque design system](docs/design-system.md)
 - [Application shell and dashboard](docs/application-shell.md)
+- [Continuous integration](docs/continuous-integration.md)
 
 ## Data sources and attribution
 
@@ -173,12 +186,12 @@ Wikidata structured data is available under CC0; see [Wikidata data access](http
 
 CineAtlas is a development/portfolio project, not a production-ready service or a complete implementation of the original university specification.
 
-- Search uses SQL keyword/substring matching, not full-text indexing or fuzzy search. Larger catalogs may need dedicated indexing.
-- Person profiles and filmographies reflect available catalog data; automated metadata refresh and comprehensive person biographies are not implemented.
+- Search uses SQL keyword/substring matching, not a dedicated full-text or fuzzy-search index. Larger catalogs may need indexing and query-performance work.
+- Person profiles and filmographies reflect available catalog data. Enrichment is an optional explicit CLI operation; automated refresh schedules, guaranteed complete biographies and universal identity resolution are not implemented.
 - Recommendations are genre-based, not an AI or machine-learning recommender.
 - Sessions are persistent and revocable, with server-side expiry (24 hours or 30 days with Remember me). Password recovery, email verification, two-factor authentication, security-event retention and comprehensive production security hardening remain future work. Public deployment requires HTTPS, secure cookies, explicit trusted origins and tested reverse-proxy configuration.
 - Navigation context is in memory and scroll restoration is best-effort. Theme preferences are browser-local, not synchronized across devices.
-- The Library contains watchlist and personal ratings; watched history and custom public/private lists are planned. User profiles, friendships, following, activity feeds, notifications, review reactions and comments are not implemented.
+- The Library contains watchlist and personal ratings; watched history and custom public/private lists are planned. User profiles, friendships, following, activity feeds, notifications, review reactions and comments are not implemented. Admin audit is not an undo mechanism or tamper-proof record.
 - CI does not replace browser end-to-end, comprehensive PostgreSQL, load or security testing. Dependency locking and branch protection should be reviewed before public deployment.
 
 ## Roadmap
@@ -186,10 +199,10 @@ CineAtlas is a development/portfolio project, not a production-ready service or 
 | Milestone | Focus |
 | --- | --- |
 | v0.5.0 | Application foundations, authentication and visual identity |
-| v0.6.0 | Expanded cinema catalog, discovery directories and editorial/admin tools |
+| v0.6.0 | The Cinema Archive: expanded metadata, enrichment, directories, unified search, Editor Workspace and Admin Studio |
 | v0.7.0 | Profiles, personal collections and community features |
 | v0.8.0 | Personalized recommendations and catalog synchronization |
 | v0.9.0 | Production readiness, security, performance and accessibility |
 | v1.0.0 | Complete movie-platform release |
 
-Future milestones are planned, not implemented. TV series are outside the v1.0 movie-platform scope; hosting and catalog expansion targets remain undecided.
+Milestones v0.7.0 onward are planned, not implemented. TV series are outside the v1.0 movie-platform scope; hosting and catalog expansion targets remain undecided.

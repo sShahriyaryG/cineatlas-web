@@ -1,0 +1,39 @@
+# Changelog
+
+Notable CineAtlas development milestones are documented here. CineAtlas is a **development and portfolio project**, not a production deployment. Release entries summarize implemented functionality; they do not imply that every dataset is bundled or that future roadmap features are available.
+
+## v0.6.0 — The Cinema Archive
+
+### Added
+
+- **Expanded catalog metadata (`0006_catalog_metadata`):** structured movie original/alternative titles, language roles, production countries, release information, age certifications, tags, soundtracks, quotations and trailers; enhanced person details, nationalities, aliases and additional crew roles. Manual override markers help protect editorial changes from subsequent enrichment.
+- **Second-generation enrichment (`0007_person_enrichment`):** optional explicit TMDB-assisted enrichment for linked movies and credited people, with provenance and conservative missing-field handling; no live provider calls required for application startup or tests.
+- **Discovery directories:** separate browseable film, person, genre, country, language and tag indexes with linked classification and profile pages.
+- **Unified search:** grouped movie/person search and more precise multi-dimensional discovery filters, with navigable results and pagination.
+- **Editor Workspace (`0008_contributions`):** structured movie and person draft/submission/review workflow, conflict checks, credit editing and combined history with earlier synopsis suggestions.
+- **Admin Studio (`0009_admin_audit`):** direct catalog publication and deletion, classification creation/merge/reassignment, member role and suspension controls, report moderation, editorial review and persistent administrative audit history.
+- **Role-specific navigation:** editors see Editor Workspace; administrators see Admin Studio. Legacy direct `/editor` access remains for authorized administrators with older editorial work.
+
+### Changed
+
+- Replaced large default management lists with search-driven record finders and compact histories.
+- Added explicit destructive-action confirmations, stale-edit conflict handling, relationship-preserving classification merges and stricter account-management safeguards.
+- Kept legacy catalog, synopsis-proposal and source-import compatibility where documented, rather than silently discarding historical data.
+
+### Verification and compatibility
+
+- During the final Admin Studio acceptance cycle, the project reported 119 backend and 53 frontend logic tests, plus 40 manual acceptance checks. The release preparation adds version synchronization regression coverage; use the current CI results as the release gate.
+- CI uses isolated SQLite tests, frontend TypeScript/Vite builds and a disposable PostgreSQL 17 migration/API smoke test. Tests are not run against a populated personal database.
+- Database head: `0009_admin_audit`. Existing database volumes must be preserved and backed up before upgrades.
+- No new credentials are required for core application functionality. Optional enrichment still requires approved upstream access and attribution.
+- Known limitations: the admin audit is not an undo log, classification merges do not retain old-label aliases, some accounts with protected legacy relationships cannot be hard-deleted, and automated enrichment scheduling is not included.
+
+## v0.5.0 — The New CineAtlas
+
+- Added the personalized application shell, refreshed Modern Cinematheque design system, Light/Dark/System modes, responsive navigation and improved session-aware routing.
+- Strengthened authentication with persistent revocable sessions, HttpOnly cookies, password change, rate limiting and security-event records (`0005_session_security`).
+- Introduced personal watchlist/rating experiences and groundwork for later discovery and editorial upgrades.
+
+## Earlier development
+
+- Initial normalized movie catalog, Wikidata ingestion, optional TMDB enrichment, genre/credit relations, user accounts, ratings and reviews established the foundation for the v0.5 and v0.6 milestones.

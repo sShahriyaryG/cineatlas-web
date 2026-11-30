@@ -14,7 +14,7 @@ The pytest fixture explicitly selects SQLite. The PostgreSQL job therefore uses 
 
 ## Database check
 
-The smoke script requires an explicit `DATABASE_URL` and refuses a non-empty database. CI additionally passes `--require-postgresql` to reject SQLite. It migrates an empty database to revision `0002_movie_sources`, inserts one synthetic legacy film, upgrades to the current head, and repeats the upgrade. Before starting the API, it checks table columns, the Alembic revision and `alembic check` for model/schema drift. It then checks normalized genres, title versus synopsis matching, director search, filmography, registration, ratings, rating filtering, and watchlist behavior using FastAPI TestClient.
+The smoke script requires an explicit `DATABASE_URL` and refuses a non-empty database. CI additionally passes `--require-postgresql` to reject SQLite. It migrates an empty database to revision `0002_movie_sources`, inserts one synthetic legacy film, upgrades to the current head, and repeats the upgrade. Before starting the API, it checks table columns, the Alembic revision and `alembic check` for model/schema drift. It then exercises normalized genres, title versus synopsis matching, director search, filmography, registration, ratings, rating filtering, and watchlist behavior, plus structured metadata, editor contributions, direct catalog administration, classification merging, permissions and audit history using FastAPI TestClient. The expected v0.6.0 head is `0009_admin_audit`.
 
 **Never run it against your application or production database.** It deliberately leaves synthetic test records and schema in its input database. Use a newly created disposable database for each run; GitHub automatically removes the PostgreSQL service at the end of the job. The service password in the YAML is a throwaway CI password, not a secret or a local development credential.
 
@@ -33,7 +33,7 @@ After pushing your branch, check the repository's **Actions** tab and inspect th
 ## Dependency caching and security
 
 - pip downloads are cached using `backend/requirements.txt`.
-- If a committed `frontend/package-lock.json` exists, use `npm ci` and cache npm downloads against that lockfile. Otherwise use `npm install` with no npm cache; that fallback does not guarantee reproducible dependency versions. Commit a reviewed lockfile in a follow-up to make frontend installs deterministic. Python dependency ranges remain unresolved until install time.
+- Frontend dependencies are locked in committed `frontend/package-lock.json`; CI uses `npm ci` for deterministic lockfile-based resolution. Python dependencies are constrained by `backend/requirements.txt` but not pinned to a full transitive lockfile.
 - Workflow permissions are read-only (`contents: read`), checkout does not persist Git credentials, and every job has a 15-minute timeout.
 - The workflow uses `pull_request`, not `pull_request_target`; no repository secrets, TMDB token, local database snapshot or live Wikidata/TMDB call is required by the tests.
 - Official GitHub-maintained actions use major-version tags; pinning reviewed commit SHAs is an additional supply-chain hardening step for the future.
@@ -41,13 +41,13 @@ After pushing your branch, check the repository's **Actions** tab and inspect th
 
 ## Status badge
 
-Add the following Markdown immediately below the README heading if it is not already present:
+The README already includes this CI status badge:
 
 ```markdown
 [![CI](https://github.com/sShahriyaryG/cineatlas-web/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sShahriyaryG/cineatlas-web/actions/workflows/ci.yml)
 ```
 
-The badge reports CI for `main`, so it may not show a passing result until the first successful main-branch run.
+The badge reports CI for `main`; its status may differ from a feature-branch pull request.
 
 ## Merge policy
 
