@@ -1,0 +1,15 @@
+.admin-studio .studio-tabs{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+.admin-studio .studio-panel{min-width:0}
+.admin-studio .admin-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.admin-studio .admin-metrics .stat{cursor:pointer;border:1px solid var(--line);text-align:left;min-width:0}
+.admin-studio .admin-inline{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:12px 0}
+.admin-studio .admin-inline label{flex:1;min-width:min(185px,100%)}
+.admin-studio label{display:grid;gap:5px}
+.admin-studio input,.admin-studio select{max-width:100%}
+.admin-studio .admin-detail{border:1px solid var(--line);padding:14px;border-radius:7px;margin:10px 0;min-width:0}
+.admin-studio .admin-history-row{border-bottom:1px solid var(--line);padding:11px 0}
+.admin-studio .admin-history-summary{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.admin-studio .admin-history-summary>.studio-list-main{flex:1;min-width:180px}
+.admin-studio .admin-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;font-size:11px}
+.admin-studio .studio-actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:650px){.admin-studio .studio-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.admin-studio .studio-panel-header{flex-wrap:wrap}}

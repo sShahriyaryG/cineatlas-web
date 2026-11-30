@@ -13,6 +13,8 @@ from .models import User,Movie,Rating,Review,Watchlist,EditSuggestion,Report,Mov
 from .catalog import set_movie_genres, parse_genres
 from .catalog_lock import lock_catalog
 from .contributions import router as contributions_router
+from .admin import router as admin_router
+from .audit import log_action
 from .metadata import (MovieMetadataPatch, PersonMetadataPatch, CreditRole, movie_summary,
     movie_metadata_out, person_metadata_out, apply_movie_metadata, apply_person_metadata,
     sync_legacy_labels, check_legacy_update, MOVIE_EXTENSION_MODELS, record_overrides)
@@ -29,6 +31,7 @@ async def lifespan(app):
     yield
 app=FastAPI(title='CineAtlas API',version='0.5.0',lifespan=lifespan)
 app.include_router(contributions_router)
+app.include_router(admin_router)
 app.add_middleware(CORSMiddleware,allow_origins=list(WEB_ORIGINS),allow_credentials=True,allow_methods=['GET','POST','PUT','DELETE','PATCH'],allow_headers=['Authorization','Content-Type','X-Auth-Transport','X-Session-ID'])
 
 @app.middleware('http')
@@ -344,7 +347,9 @@ def change_user_role(user_id:int,payload:UserRoleInput,user:User=Depends(require
     if not target:raise HTTPException(404,'User not found')
     if target.role=='admin':raise HTTPException(409,'Admin accounts must be managed locally')
     if not target.is_active:raise HTTPException(409,'Cannot change an inactive account')
+    old_role=target.role
     target.role=payload.role
+    log_action(db,user,'member.role','user',target.id,target.username,{'before':old_role,'after':target.role})
     db.commit()
     return {'id':target.id,'username':target.username,'role':target.role}
 
@@ -362,7 +367,9 @@ def decide(id:int,decision:str,user:User=Depends(require_role('admin')),db:Sessi
     if decision=='approved':
         must_movie(db,s.movie_id).synopsis=s.synopsis
         record_overrides(db,MovieMetadataOverride,'movie_id',s.movie_id,{'synopsis'})
-    s.status=decision;db.commit();return {'status':s.status}
+    s.status=decision
+    log_action(db,user,'contribution.'+decision,'synopsis',id,s.movie.title,{'proposal_id':s.id})
+    db.commit();return {'status':s.status}
 @app.get('/api/admin/reports')
 def reports(user:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
     return [{'id':r.id,'review_id':r.review_id,'review_title':db.get(Review,r.review_id).title,'review_body':db.get(Review,r.review_id).body,'movie_title':db.get(Movie,db.get(Review,r.review_id).movie_id).title,'reported_by':db.get(User,r.user_id).username,'reason':r.reason,'status':r.status} for r in db.scalars(select(Report).order_by(Report.id.desc()))]
@@ -373,7 +380,10 @@ def decide_report(id:int,decision:str,user:User=Depends(require_role('admin')),d
     if not r:raise HTTPException(404,'Report not found')
     if r.status!='pending':raise HTTPException(409,'Already reviewed')
     if decision=='hidden':db.get(Review,r.review_id).hidden=True
-    r.status=decision;db.commit();return {'status':r.status}
+    r.status=decision
+    review=db.get(Review,r.review_id)
+    log_action(db,user,'report.'+decision,'report',id,review.title if review else 'Review',{'review_id':r.review_id})
+    db.commit();return {'status':r.status}
 @app.get('/api/admin/stats')
 def stats(user:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
     return {'users':db.scalar(select(func.count(User.id))),'movies':db.scalar(select(func.count(Movie.id))),'reviews':db.scalar(select(func.count(Review.id))),'ratings':db.scalar(select(func.count(Rating.id)))}
