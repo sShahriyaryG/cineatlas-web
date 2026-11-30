@@ -169,6 +169,19 @@ def main():
         assert checked_json(client.get(f'/api/movies/{movie_id}'))['runtime']==105
         assert checked_json(client.get(metadata_path))['tags']==['Editorial','Fixture']
         print('PASS: private draft, transactional editorial submission, authorization and publication.',flush=True)
+        # Admin Studio smoke: persistent audit migration, direct metadata publication,
+        # classification reconciliation and role restrictions on the migrated schema.
+        assert checked_json(client.get('/api/admin/overview',headers=headers))['movies']>=1
+        new_person=checked_json(client.post('/api/admin/catalog/person',headers=headers,json={
+            'changes':{'core':{'name':'CI Admin New Person'},'metadata':{'birthday':'1990-01-01'}}}),201)
+        assert checked_json(client.get(f'/api/persons/{new_person["id"]}'))['name']=='CI Admin New Person'
+        first=checked_json(client.post('/api/admin/classifications/tags',headers=headers,json={'name':'CI Merge Source'}),201)
+        target=checked_json(client.post('/api/admin/classifications/tags',headers=headers,json={'name':'CI Merge Destination'}),201)
+        checked_json(client.post(f'/api/admin/classifications/tags/{first["id"]}/merge',headers=headers,json={
+            'target_id':target['id'],'confirmation':'MERGE'}))
+        assert checked_json(client.get('/api/admin/audit',headers=headers))['total']>=4
+        assert client.get('/api/admin/audit',headers=editor_headers).status_code==403
+        print('PASS: admin catalog publication, classification merge, audit persistence and permissions.',flush=True)
         assert client.post('/api/auth/logout', headers=headers).status_code == 204
         assert client.get('/api/auth/me', headers=headers).status_code == 401
     # Exercise enrichment on the migrated database without HTTP or secrets.

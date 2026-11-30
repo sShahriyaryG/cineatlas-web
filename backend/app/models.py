@@ -341,3 +341,17 @@ class Contribution(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (CheckConstraint("entity IN ('movie','person')", name='valid_contribution_entity'),
                       CheckConstraint("status IN ('draft','pending','approved','rejected','withdrawn')", name='valid_contribution_status'))
+
+
+class AdminAudit(Base):
+    """Append-only through application APIs; not a substitute for backups."""
+    __tablename__ = 'admin_audit'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey('users.id', ondelete='SET NULL'), index=False)
+    actor_name: Mapped[str] = mapped_column(String(40))
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    entity: Mapped[str] = mapped_column(String(40))
+    target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    label: Mapped[str] = mapped_column(String(240))
+    details: Mapped[str] = mapped_column(Text, default='{}')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

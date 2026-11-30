@@ -8,7 +8,7 @@ export function shellNavigation(role:ShellRole):NavItem[]{
     {label:'My Library',href:'/library',kind:'watchlist',icon:'library',group:'workspace'},
     {label:'For You',href:'/for-you',kind:'recommended',icon:'recommended',group:'workspace'}
   ];
-  if(role==='editor'||role==='admin')items.push({label:'Editor Workspace',href:'/editor',kind:'editor',icon:'editor',group:'management'});
+  if(role==='editor')items.push({label:'Editor Workspace',href:'/editor',kind:'editor',icon:'editor',group:'management'});
   if(role==='admin')items.push({label:'Admin Studio',href:'/admin',kind:'admin',icon:'admin',group:'management'});
   return items;
 }

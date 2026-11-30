@@ -19,6 +19,7 @@ from .models import (Contribution, User, Movie, Person, MovieCredit, EditSuggest
     MovieMetadataOverride, PersonMetadataOverride, MovieMetadata, PersonMetadata,
     MovieLanguage, MovieCountry, utcnow)
 from .security import require_role
+from .audit import log_action
 
 def friendly_validation(exc):
     """Describe invalid fields without exposing Pydantic diagnostics or input values."""
@@ -355,6 +356,7 @@ def review(identity:int,payload:Decision,user:User=Depends(admin),db:Session=Dep
         except ValueError as exc:raise HTTPException(422,str(exc)) from exc
         except IntegrityError as exc:raise HTTPException(409,'Catalog relationship conflict') from exc
     item.status=payload.decision;item.reviewer_id=user.id;item.reviewer_name=user.username;item.review_note=payload.note;touch(item)
+    log_action(db,user,'contribution.'+payload.decision,item.entity,item.target_id or item.result_id,item.author_name,{'proposal_id':item.id,'reason':payload.note})
     try:db.commit()
     except IntegrityError as exc:db.rollback();raise HTTPException(409,'Catalog relationship conflict') from exc
     return output(item)
