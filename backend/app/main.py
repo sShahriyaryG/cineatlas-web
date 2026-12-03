@@ -15,6 +15,8 @@ from .catalog_lock import lock_catalog
 from .contributions import router as contributions_router
 from .admin import router as admin_router
 from .profiles import router as profiles_router
+from .collections import router as collections_router
+from .models import WatchedFilm, CollectionFilm
 from .audit import log_action
 from .metadata import (MovieMetadataPatch, PersonMetadataPatch, CreditRole, movie_summary,
     movie_metadata_out, person_metadata_out, apply_movie_metadata, apply_person_metadata,
@@ -34,6 +36,7 @@ app=FastAPI(title='CineAtlas API',version='0.6.0',lifespan=lifespan)
 app.include_router(contributions_router)
 app.include_router(admin_router)
 app.include_router(profiles_router)
+app.include_router(collections_router)
 app.add_middleware(CORSMiddleware,allow_origins=list(WEB_ORIGINS),allow_credentials=True,allow_methods=['GET','POST','PUT','DELETE','PATCH'],allow_headers=['Authorization','Content-Type','X-Auth-Transport','X-Session-ID'])
 
 @app.middleware('http')
@@ -259,7 +262,7 @@ def delete_movie(movie_id:int,db:Session=Depends(get_db),user:User=Depends(requi
     m=must_movie(db,movie_id)
     review_ids=select(Review.id).where(Review.movie_id==movie_id)
     db.query(Report).filter(Report.review_id.in_(review_ids)).delete(synchronize_session=False)
-    for model in [Rating,Review,Watchlist,EditSuggestion,MovieSource,MovieEnrichmentField]:db.query(model).filter(model.movie_id==movie_id).delete(synchronize_session=False)
+    for model in [Rating,Review,Watchlist,WatchedFilm,CollectionFilm,EditSuggestion,MovieSource,MovieEnrichmentField]:db.query(model).filter(model.movie_id==movie_id).delete(synchronize_session=False)
     # Language/country associations have ORM delete-orphan cascades. Explicitly
     # remove the remaining extension rows even in SQLite without FK enforcement.
     for model in MOVIE_EXTENSION_MODELS[2:]: db.query(model).filter(model.movie_id==movie_id).delete(synchronize_session=False)

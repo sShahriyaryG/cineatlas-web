@@ -1,3 +1,4 @@
+import {PublicCollections} from './Collections';
 import {useState,useRef,useEffect} from 'react';
 import {UserCircle,Users,ShieldCheck} from 'lucide-react';
 import type {Api,Page} from './catalogTypes';
@@ -24,7 +25,7 @@ export function CommunityDirectory({request,navigate}:{request:Api;navigate:Navi
 }
 export function PublicProfile({id,request,navigate}:{id:number;request:Api;navigate:Navigate}){
  const resource=useResource<Profile>(request,`/community/members/${id}`);
- return <section className="main-content subpage community-page"><NavigationLink className="back-link" href="/community" navigate={navigate}>← Community</NavigationLink>{resource.result.status==='loading'?<p role="status">Loading profile…</p>:resource.result.status==='error'?<div className="empty" role="status"><h1>{resource.result.notFound?'Profile not available':'Could not load profile'}</h1>{!resource.result.notFound&&<button className="secondary-button" onClick={resource.retry}>Try again</button>}</div>:<><span className="overline">COMMUNITY / PROFILE</span><Heading profile={resource.result.data}/><section className="community-panel"><h2>About</h2><p className="community-bio">{resource.result.data.bio||'This member has not added a bio.'}</p></section></>}</section>;
+ return <section className="main-content subpage community-page"><NavigationLink className="back-link" href="/community" navigate={navigate}>← Community</NavigationLink>{resource.result.status==='loading'?<p role="status">Loading profile…</p>:resource.result.status==='error'?<div className="empty" role="status"><h1>{resource.result.notFound?'Profile not available':'Could not load profile'}</h1>{!resource.result.notFound&&<button className="secondary-button" onClick={resource.retry}>Try again</button>}</div>:<><span className="overline">COMMUNITY / PROFILE</span><Heading profile={resource.result.data}/><section className="community-panel"><h2>About</h2><p className="community-bio">{resource.result.data.bio||'This member has not added a bio.'}</p></section><PublicCollections id={id} request={request} navigate={navigate}/></>}</section>;
 }
 export function OwnProfile({request,navigate,onSecurity}:{request:Api;navigate:Navigate;onSecurity:()=>void}){
  const resource=useResource<PersonalProfile>(request,'/me/profile');
