@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,Bookmark,Star,Clock,Film,ChevronRight} from 'lucide-react';
 import {NavigationLink,type Navigate} from './NavigationLink';
-import {moviePath} from './navigation';
+import {moviePath,memberPath} from './navigation';
 import type {BackNavigation} from './useNavigation';
 import {Poster} from './CatalogCards';
 import {useResource} from './useResource';
@@ -37,15 +37,15 @@ export function MoviePage({id,request,navigate,back,user,saved,watchState,onSign
       <div className="feature-actions"><button className={saved?'secondary-button':'primary'} disabled={watchBusy||watchState==='loading'} aria-pressed={saved} onClick={async()=>{setWatchBusy(true);try{await onWatch(m)}finally{setWatchBusy(false)}}}><Bookmark size={18} fill={saved?'currentColor':'none'}/>{watchState==='loading'?'Loading watchlist…':watchState==='error'?'Retry watchlist':saved?'Saved to watchlist':'Add to watchlist'}</button><form className="rate-form" onSubmit={e=>{e.preventDefault();void rate()}}><label className="rating-select">Your rating<select value={score} onChange={e=>setScore(e.target.value)} required><option value="" disabled>1–10</option>{Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1} / 10</option>)}</select></label><button className="secondary-button" disabled={!score||busy}>{busy?'Saving…':'Rate film'}</button></form></div>
     </div></section>
     {metadata.result.status==='ready'?<MovieArchive data={metadata.result.data} navigate={navigate}/>:<MetadataStatus result={metadata.result} retry={metadata.retry}/>}
-    <div className="detail-layout"><MovieCredits movieId={id} request={request} navigate={navigate}/><Reviews movieId={id} request={request} user={user} onSignIn={onSignIn} notify={notify}/></div>
+    <div className="detail-layout"><MovieCredits movieId={id} request={request} navigate={navigate}/><Reviews movieId={id} navigate={navigate} request={request} user={user} onSignIn={onSignIn} notify={notify}/></div>
   </article>;
 }
-function Reviews({movieId,request,user,onSignIn,notify}:{movieId:number;request:Api;user:User|null;onSignIn:()=>void;notify:(message:string)=>void}){
+function Reviews({movieId,request,user,onSignIn,notify,navigate}:{movieId:number;request:Api;navigate:Navigate;user:User|null;onSignIn:()=>void;notify:(message:string)=>void}){
   const reviews=useResource<Review[]>(request,`/movies/${movieId}/reviews`);
   const result=reviews.result;
   return <section className="reviews-section" aria-labelledby="reviews-heading"><div className="reviews-header"><h2 id="reviews-heading">Community reviews {result.status==='ready'&&<span>{result.data.length}</span>}</h2></div>
   {user?<ReviewForm key={user.id} onSubmit={async payload=>{await request(`/movies/${movieId}/reviews`,{method:'POST',body:JSON.stringify(payload)});reviews.retry();notify('Review published')}}/>:<div className="review-signin"><p className="muted">Sign in to share your thoughts on this film.</p><button className="secondary-button" onClick={onSignIn}>Sign in</button></div>}
-  {result.status==='loading'?<p role="status" className="muted">Loading reviews…</p>:result.status==='error'?<div role="alert" className="muted">Reviews could not be loaded. <button className="text-link" onClick={reviews.retry}>Try again</button></div>:result.data.length===0?<p className="muted">No reviews yet. Start the conversation.</p>:result.data.map(r=><div className="review" key={r.id}><div className="review-top"><strong>{r.username}</strong><span>{new Date(r.created_at).toLocaleDateString()}</span></div><h4>{r.title}</h4>{r.spoiler?<details><summary>Contains spoilers — reveal review</summary><p>{r.body}</p></details>:<p>{r.body}</p>}<ReviewReport key={`${user?.id??'guest'}-${r.id}`} reviewId={r.id} signedIn={!!user} onSignIn={onSignIn} onReport={reason=>request(`/reviews/${r.id}/reports`,{method:'POST',body:JSON.stringify({reason})})}/></div>)}
+  {result.status==='loading'?<p role="status" className="muted">Loading reviews…</p>:result.status==='error'?<div role="alert" className="muted">Reviews could not be loaded. <button className="text-link" onClick={reviews.retry}>Try again</button></div>:result.data.length===0?<p className="muted">No reviews yet. Start the conversation.</p>:result.data.map(r=><div className="review" key={r.id}><div className="review-top"><strong>{r.profile_id?<NavigationLink href={memberPath(r.profile_id)} navigate={navigate}>{r.username}</NavigationLink>:r.username}</strong><span>{new Date(r.created_at).toLocaleDateString()}</span></div><h4>{r.title}</h4>{r.spoiler?<details><summary>Contains spoilers — reveal review</summary><p>{r.body}</p></details>:<p>{r.body}</p>}<ReviewReport key={`${user?.id??'guest'}-${r.id}`} reviewId={r.id} signedIn={!!user} onSignIn={onSignIn} onReport={reason=>request(`/reviews/${r.id}/reports`,{method:'POST',body:JSON.stringify({reason})})}/></div>)}
   </section>;
 }
 export function PersonPage({id,request,navigate,back}:{id:number;request:Api;navigate:Navigate;back:BackNavigation}){

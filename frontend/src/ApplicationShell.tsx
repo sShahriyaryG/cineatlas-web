@@ -1,11 +1,11 @@
-import {ArrowUpRight,Bookmark,Clapperboard,Compass,House,Library,PenTool,ShieldCheck,Sparkles,Star} from 'lucide-react';
+import {ArrowUpRight,Bookmark,Clapperboard,Compass,House,Library,PenTool,ShieldCheck,Sparkles,Star,Users} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {NavigationLink,type Navigate} from './NavigationLink';
 import {MovieCard,Poster} from './CatalogCards';
 import {moviePath} from './navigation';
 import {isSectionActive,shellNavigation,visibleCount,type LoadState,type NavItem} from './shell';
 import type {Movie,RatedMovie,User} from './catalogTypes';
-const icons={home:House,explore:Compass,library:Library,recommended:Sparkles,editor:PenTool,admin:ShieldCheck};
+const icons={home:House,explore:Compass,library:Library,recommended:Sparkles,editor:PenTool,admin:ShieldCheck,community:Users};
 export function ShellNavigation({user,view,navigate}:{user:User|null;view:string;navigate:Navigate}){
  const items=shellNavigation(user?.role??null);
  function link(item:NavItem){const Icon=icons[item.icon];const active=isSectionActive(item,view);return <NavigationLink key={item.href} href={item.href} navigate={navigate} className={active?'rail-link active':'rail-link'} aria-current={active?'location':undefined}><Icon size={19} aria-hidden="true"/><span>{item.label}</span></NavigationLink>}

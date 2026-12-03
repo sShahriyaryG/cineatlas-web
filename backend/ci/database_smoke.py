@@ -44,7 +44,13 @@ def main():
             VALUES (:title, 2020, :genres, :synopsis, '', 100, 'English', 'France') RETURNING id
         '''), {'title': 'CI Legacy Film', 'genres': 'Sci-Fi, Drama, science fiction film',
                'synopsis': 'A twist in the story'}).scalar_one()
+    command.upgrade(config, '0009_admin_audit')
+    with engine.begin() as conn:
+        legacy_user_id = conn.execute(text("INSERT INTO users (username,email,password_hash,role,bio,is_active,created_at) VALUES ('legacy_profile','legacy-profile@example.org','not-a-login-hash','member','Existing private biography',true,CURRENT_TIMESTAMP) RETURNING id")).scalar_one()
     command.upgrade(config, 'head')
+    with engine.connect() as conn:
+        old = conn.execute(text('SELECT display_name, profile_public, avatar, bio FROM users WHERE id=:id'), {'id':legacy_user_id}).one()
+        assert tuple(old) == ('', False, None, 'Existing private biography')
     command.upgrade(config, 'head')  # A repeated upgrade is a no-op.
 
     # Inspect before starting FastAPI: its development lifespan calls create_all.
@@ -86,6 +92,13 @@ def main():
             'password': 'synthetic-test-password-123',
         }), 201)
         headers = {'Authorization': 'Bearer ' + result['token']}
+        profile_path = f"/api/community/members/{result['user']['id']}"
+        assert client.get(profile_path).status_code == 404
+        assert checked_json(client.get('/api/me/profile', headers=headers))['profile_public'] is False
+        checked_json(client.patch('/api/me/profile', headers=headers, json={'display_name':'CI Profile','bio':'Community smoke','profile_public':True}))
+        assert checked_json(client.get(profile_path))['display_name'] == 'CI Profile'
+        assert checked_json(client.get('/api/community/members', params={'q':'CI Profile'}))['total'] == 1
+        assert client.get(f'/api/community/members/{legacy_user_id}').status_code == 404
         rated = checked_json(client.put(f'/api/movies/{movie_id}/rating', json={'score': 9}, headers=headers))
         assert rated['average_rating'] == 9 and rated['rating_count'] == 1
         personal = checked_json(client.get('/api/me/ratings', headers=headers))

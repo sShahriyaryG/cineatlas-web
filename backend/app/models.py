@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import String, Integer, ForeignKey, UniqueConstraint, CheckConstraint, DateTime, Text, Boolean, Date, Index, text
+from sqlalchemy import String, Integer, ForeignKey, UniqueConstraint, CheckConstraint, DateTime, Text, Boolean, Date, Index, text, LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
 
@@ -13,6 +13,9 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(12),default='member')
     bio: Mapped[str] = mapped_column(Text,default='')
+    display_name: Mapped[str] = mapped_column(String(80),default='',server_default='')
+    profile_public: Mapped[bool] = mapped_column(Boolean,default=False,server_default=text('false'))
+    avatar: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
     is_active: Mapped[bool] = mapped_column(Boolean,default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=utcnow)
 

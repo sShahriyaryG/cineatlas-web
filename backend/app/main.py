@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, Depends, HTTPException, Query, Response, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr, ConfigDict, field_validator
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError
 from .db import Base,engine,get_db
@@ -14,6 +14,7 @@ from .catalog import set_movie_genres, parse_genres
 from .catalog_lock import lock_catalog
 from .contributions import router as contributions_router
 from .admin import router as admin_router
+from .profiles import router as profiles_router
 from .audit import log_action
 from .metadata import (MovieMetadataPatch, PersonMetadataPatch, CreditRole, movie_summary,
     movie_metadata_out, person_metadata_out, apply_movie_metadata, apply_person_metadata,
@@ -32,6 +33,7 @@ async def lifespan(app):
 app=FastAPI(title='CineAtlas API',version='0.6.0',lifespan=lifespan)
 app.include_router(contributions_router)
 app.include_router(admin_router)
+app.include_router(profiles_router)
 app.add_middleware(CORSMiddleware,allow_origins=list(WEB_ORIGINS),allow_credentials=True,allow_methods=['GET','POST','PUT','DELETE','PATCH'],allow_headers=['Authorization','Content-Type','X-Auth-Transport','X-Session-ID'])
 
 @app.middleware('http')
@@ -273,8 +275,8 @@ def rate(movie_id:int,payload:ScoreInput,user:User=Depends(current_user),db:Sess
 @app.get('/api/movies/{movie_id}/reviews')
 def reviews(movie_id:int,db:Session=Depends(get_db)):
     must_movie(db,movie_id)
-    items=db.scalars(select(Review).where(Review.movie_id==movie_id,Review.hidden==False).order_by(Review.created_at.desc())).all()
-    return [{'id':r.id,'username':r.user.username,'title':r.title,'body':r.body,'spoiler':r.spoiler,'created_at':r.created_at.isoformat()} for r in items]
+    items=db.scalars(select(Review).options(selectinload(Review.user)).where(Review.movie_id==movie_id,Review.hidden==False).order_by(Review.created_at.desc())).all()
+    return [{'id':r.id,'username':r.user.username,'profile_id':r.user_id if r.user.is_active and r.user.profile_public else None,'title':r.title,'body':r.body,'spoiler':r.spoiler,'created_at':r.created_at.isoformat()} for r in items]
 @app.post('/api/movies/{movie_id}/reviews',status_code=201)
 def write_review(movie_id:int,payload:ReviewInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
     must_movie(db,movie_id);r=Review(movie_id=movie_id,user_id=user.id,**payload.model_dump());db.add(r);db.commit();return {'id':r.id}
