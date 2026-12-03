@@ -7,6 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select, func, or_, delete
+from .models import WatchedFilm, Collection, CollectionFilm
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .db import get_db
@@ -125,7 +126,7 @@ def delete_movie_data(db,identity):
     for r in reports:db.delete(r)
     for s in suggestions:db.delete(s)
     db.flush()
-    for model in (Rating,Review,Watchlist,MovieSource,MovieEnrichmentField,
+    for model in (Rating,Review,Watchlist,WatchedFilm,CollectionFilm,MovieSource,MovieEnrichmentField,
                   MovieTag,MovieCertification,MovieMetadata,MovieAlternativeTitle,MovieSoundtrack,MovieQuote,
                   MovieMetadataOverride):
         db.execute(delete(model).where(model.movie_id==identity))
@@ -282,7 +283,8 @@ def remove_member(identity:int,confirmation:str=Query(...),user:User=ADMIN,db:Se
         raise HTTPException(409,'Member reviews have report history; keep the account suspended')
     if db.scalar(select(EditSuggestion.id).where(EditSuggestion.user_id==identity).limit(1)) or db.scalar(select(Report.id).where(Report.user_id==identity).limit(1)):
         raise HTTPException(409,'Account has historical proposal or report references; keep it suspended')
-    for model in (Rating,Review,Watchlist,AuthSession):
+    db.execute(delete(CollectionFilm).where(CollectionFilm.collection_id.in_(select(Collection.id).where(Collection.user_id==identity))))
+    for model in (Rating,Review,Watchlist,WatchedFilm,Collection,AuthSession):
         db.execute(delete(model).where(model.user_id==identity))
     # All reports concerning this person's reviews must remain reviewable; refuse removal.
     # (query above already handles reports authored by the member)

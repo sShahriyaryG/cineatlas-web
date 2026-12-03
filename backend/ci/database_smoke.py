@@ -47,8 +47,14 @@ def main():
     command.upgrade(config, '0009_admin_audit')
     with engine.begin() as conn:
         legacy_user_id = conn.execute(text("INSERT INTO users (username,email,password_hash,role,bio,is_active,created_at) VALUES ('legacy_profile','legacy-profile@example.org','not-a-login-hash','member','Existing private biography',true,CURRENT_TIMESTAMP) RETURNING id")).scalar_one()
+    command.upgrade(config, '0010_community_profiles')
+    with engine.begin() as conn:
+        conn.execute(text('INSERT INTO watchlist (user_id,movie_id) VALUES (:user,:film)'), {'user':legacy_user_id,'film':movie_id})
     command.upgrade(config, 'head')
     with engine.connect() as conn:
+        assert conn.execute(text('SELECT COUNT(*) FROM watchlist WHERE user_id=:user AND movie_id=:film'), {'user':legacy_user_id,'film':movie_id}).scalar_one() == 1
+        assert conn.execute(text('SELECT COUNT(*) FROM watched_films')).scalar_one() == 0
+        assert conn.execute(text('SELECT COUNT(*) FROM collections')).scalar_one() == 0
         old = conn.execute(text('SELECT display_name, profile_public, avatar, bio FROM users WHERE id=:id'), {'id':legacy_user_id}).one()
         assert tuple(old) == ('', False, None, 'Existing private biography')
     command.upgrade(config, 'head')  # A repeated upgrade is a no-op.
@@ -106,6 +112,24 @@ def main():
         assert checked_json(client.get('/api/movies', params={'rating_min': 8}))['total'] == 1
         checked_json(client.put(f'/api/me/watchlist/{movie_id}', headers=headers))
         assert len(checked_json(client.get('/api/me/watchlist', headers=headers))) == 1
+        collection = checked_json(client.post('/api/me/collections', headers=headers, json={'title':'CI Collection','is_public':True}),201)
+        cid = collection['id']; collection_path = f'/api/me/collections/{cid}'
+        checked_json(client.put(f'{collection_path}/films/{movie_id}', headers=headers))
+        checked_json(client.put(f'{collection_path}/films/{movie_id}', headers=headers))
+        checked_json(client.put(f'/api/me/watched/{movie_id}', headers=headers))
+        assert checked_json(client.get('/api/me/watched', headers=headers))['total'] == 1
+        assert checked_json(client.get('/api/me/watchlist', headers=headers))[0]['id'] == movie_id
+        assert checked_json(client.get(f'/api/community/collections/{cid}/films'))['total'] == 1
+        assert checked_json(client.get(profile_path+'/collections'))[0]['id'] == cid
+        checked_json(client.patch('/api/me/profile', headers=headers, json={'display_name':'CI Profile','bio':'Community smoke','profile_public':False}))
+        assert client.get(f'/api/community/collections/{cid}').status_code == 404
+        assert client.get(f'/api/community/collections/{cid}/films').status_code == 404
+        assert checked_json(client.get(collection_path, headers=headers))['count'] == 1
+        assert client.delete(collection_path+'?confirmation=DELETE', headers=headers).status_code == 204
+        assert checked_json(client.get('/api/me/watched', headers=headers))['total'] == 1
+        assert checked_json(client.get('/api/me/watchlist', headers=headers))[0]['id'] == movie_id
+        checked_json(client.patch('/api/me/profile', headers=headers, json={'display_name':'CI Profile','bio':'Community smoke','profile_public':True}))
+        print('PASS: watched and collection independence, public privacy, deletion and watchlist preservation.', flush=True)
         sessions = checked_json(client.get('/api/auth/sessions', headers=headers))
         assert len(sessions) == 1 and sessions[0]['current'] is True
         # First verify the normal member cannot directly alter catalog metadata.

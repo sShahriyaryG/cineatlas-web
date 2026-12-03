@@ -1,3 +1,4 @@
+import {MovieMembership} from './Collections';
 import {useEffect,useState} from 'react';
 import {ArrowLeft,Bookmark,Star,Clock,Film,ChevronRight} from 'lucide-react';
 import {NavigationLink,type Navigate} from './NavigationLink';
@@ -35,6 +36,7 @@ export function MoviePage({id,request,navigate,back,user,saved,watchState,onSign
       <div className="feature-rating"><Star size={24} fill="currentColor"/><strong>{m.average_rating??'Unrated'}{m.average_rating!==null&&<small> / 10</small>}</strong><span>{m.rating_count} {m.rating_count===1?'community rating':'community ratings'}</span></div>
       <h2 className="synopsis-heading">Synopsis</h2><p className="synopsis">{m.synopsis||'No synopsis is available yet.'}</p>
       <div className="feature-actions"><button className={saved?'secondary-button':'primary'} disabled={watchBusy||watchState==='loading'} aria-pressed={saved} onClick={async()=>{setWatchBusy(true);try{await onWatch(m)}finally{setWatchBusy(false)}}}><Bookmark size={18} fill={saved?'currentColor':'none'}/>{watchState==='loading'?'Loading watchlist…':watchState==='error'?'Retry watchlist':saved?'Saved to watchlist':'Add to watchlist'}</button><form className="rate-form" onSubmit={e=>{e.preventDefault();void rate()}}><label className="rating-select">Your rating<select value={score} onChange={e=>setScore(e.target.value)} required><option value="" disabled>1–10</option>{Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1} / 10</option>)}</select></label><button className="secondary-button" disabled={!score||busy}>{busy?'Saving…':'Rate film'}</button></form></div>
+    {user&&<MovieMembership key={id} id={id} request={request} navigate={navigate}/>}
     </div></section>
     {metadata.result.status==='ready'?<MovieArchive data={metadata.result.data} navigate={navigate}/>:<MetadataStatus result={metadata.result} retry={metadata.retry}/>}
     <div className="detail-layout"><MovieCredits movieId={id} request={request} navigate={navigate}/><Reviews movieId={id} navigate={navigate} request={request} user={user} onSignIn={onSignIn} notify={notify}/></div>
