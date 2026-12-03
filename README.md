@@ -15,6 +15,7 @@ CineAtlas is a full-stack movie discovery and catalog management platform evolve
 - **Personal library and reviews:** registration, 1–10 movie ratings, reviews with spoiler controls, review reports, a private watchlist, personal ratings and basic genre-based recommendations.
 - **Editor Workspace:** create movie/person drafts, propose new records or metadata/credit corrections, track submission status and review personal contribution history. Existing synopsis proposals share the unified contribution timeline.
 - **Admin Studio:** directly create/edit/delete movies and people, reconcile genres/countries/languages/tags, manage member/editor roles and account restrictions, moderate review reports, review editorial contributions and inspect administrative audit history. Admins see Admin Studio as their management destination; editors see Editor Workspace.
+- **Community profiles (v0.7 development):** opt-in public profiles, display names, bios, safe avatar uploads and search-driven member discovery. See [Community profiles](docs/community-profiles.md).
 - **Account security:** revocable browser sessions in HttpOnly cookies, Remember me, active-session management, password changes, authentication rate limits, security event logging and bearer authentication for API clients.
 - **Data engineering:** Wikidata SPARQL/CSV import, optional TMDB enrichment for linked movies and people, source identity tracking, provenance, manual metadata override protection, dry runs and repeat-import safeguards.
 - **Quality:** backend and frontend regression tests, a TypeScript production build, PostgreSQL 17 Alembic migration/API smoke checks in GitHub Actions, and separate QA acceptance testing.
@@ -75,7 +76,7 @@ docker compose cp db:/tmp/cineatlas-before-upgrade.dump ./legacy/cineatlas-befor
 Get-Item ./legacy/cineatlas-before-upgrade.dump
 ```
 
-Keep backups outside Git. After updating the source, run `docker compose up -d --build api web`; the API startup applies pending migrations. For v0.6.0 the expected Alembic head is **`0009_admin_audit`**. Inspect the logs, run the tests below and confirm your real catalog is present. The new release expands the schema and features but does not bundle or overwrite your existing database. Perform destructive catalog and account tests only against a **separate QA volume**. Do not run `backend/ci/database_smoke.py` on a populated database.
+Keep backups outside Git. After updating the source, run `docker compose up -d --build api web`; the API startup applies pending migrations. The v0.6.0 release uses `0009_admin_audit`; the Community Profiles development branch uses **`0010_community_profiles`**. Inspect the logs, run the tests below and confirm your real catalog is present. The new release expands the schema and features but does not bundle or overwrite your existing database. Perform destructive catalog and account tests only against a **separate QA volume**. Do not run `backend/ci/database_smoke.py` on a populated database.
 
 Security requirements for deployment beyond localhost are documented in [Session security](docs/session-security.md). The default Compose configuration uses development credentials, HTTP cookies and trusted localhost frontend origins; it is not a production deployment configuration.
 
@@ -140,7 +141,7 @@ docker compose exec web npm run build
 docker compose exec api alembic current
 ```
 
-The v0.6 Admin Studio acceptance cycle reported **119 backend tests and 53 frontend logic tests** passing before this release-only update, plus **40 manual Admin Studio acceptance checks**. The release also adds a version-consistency test; rely on your current local and CI results for the final counts. The expected Alembic head is **`0009_admin_audit`**. Logic tests and static checks do not replace browser end-to-end testing.
+The v0.6 Admin Studio acceptance cycle reported **119 backend tests and 53 frontend logic tests** passing before this release-only update, plus **40 manual Admin Studio acceptance checks**. The release also adds a version-consistency test; rely on your current local and CI results for the final counts. Community Profiles development adds seven backend tests and three frontend logic tests; the expected development head is **`0010_community_profiles`**. The frontend-only image skips the cross-repository release-version check. Logic tests and static checks do not replace browser end-to-end testing.
 
 GitHub Actions runs three jobs: backend tests (isolated SQLite), frontend tests/build, and PostgreSQL migration/API smoke checks against a disposable service database. The PostgreSQL smoke check covers migration/schema consistency, legacy genre backfill, catalog search, person filmographies, authentication/session revocation, private ratings and watchlists, as well as v0.6 metadata, contributions and administration. Tests do not need live provider access or private API credentials. Never point the smoke script at your normal application database. See [Continuous integration](docs/continuous-integration.md).
 
@@ -173,6 +174,7 @@ compose.yaml                  Local multi-container environment
 - [Discovery directories](docs/discovery-directory.md) and [unified search](docs/unified-search.md)
 - [Editor Workspace and contributions](docs/editor-contributions.md)
 - [Admin Studio](docs/admin-management.md)
+- [Community profiles](docs/community-profiles.md)
 - [Navigation, session isolation and security](docs/navigation-session.md)
 - [Modern Cinematheque design system](docs/design-system.md)
 - [Application shell and dashboard](docs/application-shell.md)
@@ -205,4 +207,4 @@ CineAtlas is a development/portfolio project, not a production-ready service or 
 | v0.9.0 | Production readiness, security, performance and accessibility |
 | v1.0.0 | Complete movie-platform release |
 
-Milestones v0.7.0 onward are planned, not implemented. TV series are outside the v1.0 movie-platform scope; hosting and catalog expansion targets remain undecided.
+v0.7.0 is in development: Community Profiles is the first feature; subsequent community features and milestones remain planned. TV series are outside the v1.0 movie-platform scope; hosting and catalog expansion targets remain undecided.

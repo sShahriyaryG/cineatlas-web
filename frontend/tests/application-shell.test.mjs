@@ -9,7 +9,7 @@ test('explicit discovery and details preserve routes',()=>{
  for(const ready of [true,false])for(const signedIn of [true,false])for(const [path,kind] of [['/discover','discover'],['/movies/17','movie'],['/people/3','person']])assert.equal(shellView(parseRoute(path),ready,signedIn),kind);
 });
 test('role-based management links',()=>{
- assert.deepEqual(shellNavigation(null).map(i=>i.href),['/discover','/library','/for-you']);assert.deepEqual(shellNavigation('member').map(i=>i.href),['/','/discover','/library','/for-you']);assert.deepEqual(shellNavigation('editor').filter(i=>i.group==='management').map(i=>i.href),['/editor']);assert.deepEqual(shellNavigation('admin').filter(i=>i.group==='management').map(i=>i.href),['/admin']);
+ assert.deepEqual(shellNavigation(null).map(i=>i.href),['/discover','/library','/for-you','/community']);assert.deepEqual(shellNavigation('member').map(i=>i.href),['/','/discover','/library','/for-you','/community']);assert.deepEqual(shellNavigation('editor').filter(i=>i.group==='management').map(i=>i.href),['/editor']);assert.deepEqual(shellNavigation('admin').filter(i=>i.group==='management').map(i=>i.href),['/admin']);
 });
 test('admin navigation is not redundant and historical editor route is preserved',()=>{
  assert.deepEqual(shellNavigation('admin').filter(i=>i.group==='management').map(i=>i.label),['Admin Studio']);
