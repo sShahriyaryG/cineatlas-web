@@ -43,7 +43,7 @@ def save_choices(payload: GenreSelection, user: User = Depends(current_user), db
 
 @router.get('/recommendations')
 def recommendations(mix: int = Query(0, ge=0, le=1000000), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from .main import movie_out
+    from .main import movie_cards
 
     ratings = dict(db.execute(select(Rating.movie_id, Rating.score).where(Rating.user_id == user.id)).all())
     watched = set(db.scalars(select(WatchedFilm.movie_id).where(WatchedFilm.user_id == user.id)))
@@ -93,6 +93,6 @@ def recommendations(mix: int = Query(0, ge=0, le=1000000), user: User = Depends(
     pages = (len(ranked) + 7) // 8
     start = (mix % pages) * 8 if pages else 0
     picks = ranked[start:start + 8]
-    movies = {m.id: m for m in db.scalars(select(Movie).where(Movie.id.in_([p[2] for p in picks])))}
-    return [dict(**movie_out(db, movies[mid]), recommendation_reason=reason,
+    movies = {card['id']: card for card in movie_cards(db, [row[2] for row in picks])} if picks else {}
+    return [dict(**movies[mid], recommendation_reason=reason,
                  recommendation_pages=pages) for _, _, mid, reason in picks if mid in movies]

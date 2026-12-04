@@ -34,3 +34,12 @@
 .favorite-genre-options { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; }
 .favorite-genre-options label { display: inline-flex; gap: .4rem; align-items: center; cursor: pointer; }
 .pick-reason { color: var(--muted); line-height: 1.45; margin: .6rem 0 1rem; }
+
+dialog.authmodal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(430px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+}
+dialog.authmodal::backdrop { background: var(--scrim); backdrop-filter: blur(7px); }

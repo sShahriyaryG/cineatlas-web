@@ -73,6 +73,10 @@ def main():
     with engine.begin() as conn:
         conn.execute(text('INSERT INTO activity_preferences (user_id,social,reactions,comments,share_reviews,share_collections) VALUES (:id,true,false,true,true,false)'), {'id': legacy_user_id})
     command.upgrade(config, '0015_activity_audience')
+    command.upgrade(config, '0016_personalized_discovery')
+    # Recreate the actual 0.8 catalog schema even when 0001 uses current metadata.
+    with engine.begin() as conn:
+        conn.execute(text('DROP INDEX IF EXISTS ix_ratings_movie_id'))
     command.upgrade(config, 'head')
     with engine.connect() as conn:
         assert conn.execute(text('SELECT body FROM review_comments WHERE id=:id'), {'id':legacy_comment}).scalar_one()=='Existing comment'
@@ -96,6 +100,7 @@ def main():
     for name, table in Base.metadata.tables.items():
         actual = {col['name'] for col in schema.get_columns(name)}
         assert set(table.columns.keys()) == actual, f'Column mismatch: {name}'
+    assert 'ix_ratings_movie_id' in {i['name'] for i in schema.get_indexes('ratings')}
     command.check(config)
     print('PASS: migration chain reaches head, repeats safely, and matches model metadata.', flush=True)
 

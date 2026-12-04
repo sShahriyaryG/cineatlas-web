@@ -1,0 +1,39 @@
+name: cineatlas-release
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cineatlas
+      POSTGRES_USER: cineatlas
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a release database password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cineatlas", "-d", "cineatlas"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.release
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?Set a release database password}
+      CINEATLAS_WEB_ORIGINS: ${CINEATLAS_WEB_ORIGINS:?Set the public HTTPS origin}
+      CINEATLAS_COOKIE_SECURE: "true"
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    ports:
+      - "127.0.0.1:${CINEATLAS_RELEASE_PORT:-8080}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/ready', timeout=4).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+volumes:
+  pgdata:

@@ -33,6 +33,18 @@ def exercise(origin, password, film_id, author_headers, follower_headers):
             expect(page.get_by_role('link', name='My profile')).to_contain_text(username)
 
         page.goto(origin)
+        page.keyboard.press('Tab')
+        expect(page.get_by_text('Skip to content', exact=True)).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(page.locator('main')).to_be_focused()
+        launcher = page.get_by_role('button', name='Sign in', exact=True).first
+        launcher.focus()
+        page.keyboard.press('Enter')
+        modal = page.get_by_role('dialog', name='Sign in')
+        expect(modal.get_by_label('Email or username')).to_be_focused()
+        assert modal.evaluate("node => node.matches(':modal')")
+        page.keyboard.press('Escape')
+        expect(launcher).to_be_focused()
         sign_in('screen_author')
         page.get_by_label('Appearance').select_option('dark')
         page.goto(f'{origin}/notifications')
@@ -112,6 +124,7 @@ def exercise(origin, password, film_id, author_headers, follower_headers):
         first_group = set(cards.all_text_contents())
         page.get_by_role('button', name='Show another selection').click()
         expect(page.get_by_text('Selection 2 of 2')).to_be_visible()
+        expect(page.get_by_role('button', name='Show another selection')).to_be_focused()
         assert first_group.isdisjoint(cards.all_text_contents())
         page.reload()
         page.get_by_text('Favorite genres',exact=True).click()
@@ -133,16 +146,12 @@ def run():
         subprocess.run([shutil.which('npm') or 'npm','run','build','--','--outDir',str(assets)],
                        cwd=frontend,env={**os.environ,'VITE_API_URL':'/api'},check=True)
         subprocess.run([sys.executable,'-m','alembic','upgrade','head'],cwd=backend,check=True)
-        from fastapi.responses import FileResponse
-        from fastapi.staticfiles import StaticFiles
         from app.main import app
+        from app.release import mount_web
         from app.db import SessionLocal
         from app.models import Movie
 
-        app.mount('/assets',StaticFiles(directory=assets/'assets'))
-        @app.get('/{route:path}', include_in_schema=False)
-        def frontend_route(route:str):
-            return FileResponse(assets/'index.html')
+        mount_web(app, assets)
 
         with SessionLocal.begin() as db:
             film = Movie(title='Screen Test', year=2020)

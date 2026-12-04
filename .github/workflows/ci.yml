@@ -30,7 +30,9 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/constraints.txt
       - name: Install backend dependencies
         run: python -m pip install -r requirements.txt
       - name: Run isolated SQLite regression suite
@@ -95,7 +97,9 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/constraints.txt
       - name: Install backend dependencies
         run: python -m pip install -r requirements.txt
       - name: Verify migration chain, legacy backfill and API
@@ -118,7 +122,29 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --prefix frontend --no-audit --no-fund
-      - run: python -m pip install -r backend/requirements.txt playwright
+      - run: python -m pip install -r backend/ci/requirements-browser.txt
       - run: python -m playwright install --with-deps chromium
       - run: python -m ci.community_browser
         working-directory: backend
+
+  release-image:
+    name: Release image and readiness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CINEATLAS_WEB_ORIGINS: https://ci.example.org
+      DB_PASSWORD: ci-only-ephemeral-password
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and start disposable release stack
+        run: docker compose -f compose.release.yaml up --build --wait --wait-timeout 180
+      - name: Verify the release entry point, assets and API
+        run: python backend/ci/release_smoke.py http://127.0.0.1:8080
+      - name: Inspect startup on failure
+        if: failure()
+        run: docker compose -f compose.release.yaml logs --tail=80
+      - name: Remove disposable CI containers and volumes
+        if: always()
+        run: docker compose -f compose.release.yaml down -v

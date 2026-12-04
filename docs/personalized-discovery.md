@@ -25,4 +25,4 @@ The reason prioritizes a followed person, then a favorite genre, then positive v
 
 Migration `0016_personalized_discovery` adds `favorite_genres` and `wikidata_sync_state`. Existing ratings, watched marks and person follows work immediately. Explicit favorites start empty. Admin genre merges transfer the affected preferences and collapse duplicates. Account removal also clears favorites.
 
-Ranking scans the local catalog on demand. Indexing and latency testing against a production-size catalog belong to the next hardening milestone.
+Ranking scans the local catalog on demand. v0.9.0 groups community rating aggregates for a whole selection into one query. A movie-side rating index supports this lookup. Ranking still scans the catalog, and latency at the eventual production catalog size needs separate measurement.

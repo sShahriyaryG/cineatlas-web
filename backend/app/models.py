@@ -43,7 +43,7 @@ class Rating(Base):
     __tablename__='ratings'
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id',ondelete='CASCADE'))
-    movie_id: Mapped[int] = mapped_column(ForeignKey('movies.id',ondelete='CASCADE'))
+    movie_id: Mapped[int] = mapped_column(ForeignKey('movies.id',ondelete='CASCADE'), index=True)
     score: Mapped[int] = mapped_column(Integer)
     __table_args__=(UniqueConstraint('user_id','movie_id'),CheckConstraint('score BETWEEN 1 AND 10',name='valid_score'))
 
