@@ -10,7 +10,7 @@ The Modern Cinematheque layout now has a shared desktop navigation rail, a wrapp
 | `/discover` | Film index with the existing advanced search and filters |
 | `/library`, `/watchlist` | Watchlist (legacy URL remains valid) |
 | `/library/ratings` | Private personal ratings |
-| `/for-you` | Existing genre-based recommendations |
+| `/for-you` | Personalized suggestions and favorite genres |
 | `/movies/:id`, `/people/:id` | Existing detail views |
 | `/editor`, `/admin` | Role-restricted management workspaces |
 
@@ -22,7 +22,7 @@ The management links are displayed only for the appropriate verified roles. UI l
 
 Home displays counts from the existing watchlist and rating records, a preview of the current recommendations, and a watchlist preview. Unknown/loading/error counts use an em dash, not a fabricated zero. Preview ordering is not claimed to represent a watch history, a recently added list or a popularity ranking. The Library separates watchlist and personal ratings into shareable routes. It does not create custom collections or watched history; these remain separate upcoming features. Watchlist operations remain on the movie page.
 
-`GET /api/me/ratings` is a new read-only, authenticated endpoint. It returns a movie array ordered by title then movie ID, with a `my_score` integer (1–10) for the authenticated account. Community rating/count fields retain their existing meanings. The query joins the user's own rating rows with a grouped community summary. The existing API no-store middleware applies; no public movie endpoint includes `my_score`. The endpoint never accepts a user ID from the caller. Existing movie rating changes already trigger a catalog revision, which reloads the private ratings, watchlist and recommendations. This release does not change how recommendations are ranked: users without qualifying ratings receive the existing fallback selection.
+`GET /api/me/ratings` is a new read-only, authenticated endpoint. It returns a movie array ordered by title then movie ID, with a `my_score` integer (1–10) for the authenticated account. Community rating/count fields retain their existing meanings. The query joins the user's own rating rows with a grouped community summary. The existing API no-store middleware applies; no public movie endpoint includes `my_score`. The endpoint never accepts a user ID from the caller. Existing movie rating changes already trigger a catalog revision, which reloads the private ratings, watchlist and recommendations. The current ranking and cold-start behavior are documented in [Personalized discovery](personalized-discovery.md).
 
 No database migration or new dependency is required. The backend API and frontend must both be rebuilt to enable the ratings endpoint and new shell. Existing authenticated sessions and catalog/user records should survive the rebuild because the persistent session tables are unchanged.
 

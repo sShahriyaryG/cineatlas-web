@@ -22,6 +22,7 @@ from .models import (User, Movie, Person, Genre, Country, Language, Tag, MovieGe
 from .catalog_lock import lock_catalog
 from .social_access import clear_user
 from .models import PersonFollow
+from .models import FavoriteGenre, WikidataSyncState
 from .catalog import set_movie_genres
 from .metadata import label as validate_label
 from .contributions import Changes, Entity, snapshot, normalize, difference, dump, apply, friendly_validation
@@ -51,7 +52,7 @@ class MemberState(BaseModel):
 Category=Literal['genres','countries','languages','tags']
 CATEGORIES={'genres':Genre,'countries':Country,'languages':Language,'tags':Tag}
 LINKS={
-    'genres':[(MovieGenre,'genre_id',('movie_id',))],
+    'genres':[(MovieGenre,'genre_id',('movie_id',)),(FavoriteGenre,'genre_id',('user_id',))],
     'countries':[(MovieCountry,'country_id',('movie_id',)),(PersonNationality,'country_id',('person_id',)),(MovieCertification,'country_id',('movie_id','rating'))],
     'languages':[(MovieLanguage,'language_id',('movie_id','kind'))],
     'tags':[(MovieTag,'tag_id',('movie_id',))]
@@ -131,7 +132,7 @@ def delete_movie_data(db,identity):
     for r in reports:db.delete(r)
     for s in suggestions:db.delete(s)
     db.flush()
-    for model in (Rating,Review,Watchlist,WatchedFilm,CollectionFilm,MovieSource,MovieEnrichmentField,
+    for model in (Rating,Review,Watchlist,WatchedFilm,CollectionFilm,WikidataSyncState,MovieSource,MovieEnrichmentField,
                   MovieTag,MovieCertification,MovieMetadata,MovieAlternativeTitle,MovieSoundtrack,MovieQuote,
                   MovieMetadataOverride):
         db.execute(delete(model).where(model.movie_id==identity))
@@ -292,7 +293,7 @@ def remove_member(identity:int,confirmation:str=Query(...),user:User=ADMIN,db:Se
         raise HTTPException(409,'Account has historical proposal or report references; keep it suspended')
     cleanup_member(db,identity)
     db.execute(delete(CollectionFilm).where(CollectionFilm.collection_id.in_(select(Collection.id).where(Collection.user_id==identity))))
-    for model in (Rating,Review,Watchlist,WatchedFilm,Collection,AuthSession):
+    for model in (Rating,Review,Watchlist,WatchedFilm,FavoriteGenre,Collection,AuthSession):
         db.execute(delete(model).where(model.user_id==identity))
     # All reports concerning this person's reviews must remain reviewable; refuse removal.
     # (query above already handles reports authored by the member)

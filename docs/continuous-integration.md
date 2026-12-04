@@ -71,3 +71,5 @@ Pop-Location
 ```
 
 The check covers rating and watched state, hiding and revealing a spoiler with the keyboard, changing the feed audience, notification read counts and retention of keyboard focus after a refresh, returning to member search, and clearing that search when switching accounts within the same browser document. It uses both themes and desktop and mobile viewport sizes. The existing PostgreSQL job covers database upgrades, including preserving a pre-existing sharing preference at revision 0014.
+
+The v0.8 checks also exercise snapshot inserts and updates on PostgreSQL, private genre selection and recommendation ranking. Chromium uses a synchronized catalog fixture to check saving preferences, personalized reasons, additional selections and persistence after reload. Current migration head: `0016_personalized_discovery`.

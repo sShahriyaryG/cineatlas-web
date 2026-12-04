@@ -72,6 +72,7 @@ def main():
     command.upgrade(config, '0014_activity_notifications')
     with engine.begin() as conn:
         conn.execute(text('INSERT INTO activity_preferences (user_id,social,reactions,comments,share_reviews,share_collections) VALUES (:id,true,false,true,true,false)'), {'id': legacy_user_id})
+    command.upgrade(config, '0015_activity_audience')
     command.upgrade(config, 'head')
     with engine.connect() as conn:
         assert conn.execute(text('SELECT body FROM review_comments WHERE id=:id'), {'id':legacy_comment}).scalar_one()=='Existing comment'
@@ -348,6 +349,22 @@ def main():
     print('PASS: legacy language/country backfill, metadata permissions, manual overrides and extended credit roles.', flush=True)
     print('PASS: durable session creation and revocation.', flush=True)
     print('PASS: legacy genre backfill, title/synopsis/director search, filmography, auth, rating and watchlist.', flush=True)
+    from io import StringIO
+    from app.catalog_sync import sync_snapshot
+    source = 'film,title,year,genres,runtime\nQ889977,Sync fixture,2001,Adventure,100\n'
+    with SessionLocal.begin() as db:
+        assert sync_snapshot(db, StringIO(source), apply=True).inserted == 1
+    with SessionLocal.begin() as db:
+        assert sync_snapshot(db, StringIO(source.replace(',100', ',101')), apply=True).updated == 1
+    with TestClient(app) as client:
+        extra = checked_json(client.post('/api/auth/register',json={'username':'discovery_ci','email':'discovery@example.org','password':'discovery-test-passphrase'}),201)
+        owner = {'Authorization': 'Bearer ' + extra['token']}
+        genres = checked_json(client.get('/api/me/favorite-genres',headers=owner))
+        chosen = next(g['id'] for g in genres if g['name']=='Adventure')
+        checked_json(client.put('/api/me/favorite-genres',headers=owner,json={'genre_ids':[chosen]}))
+        picks = checked_json(client.get('/api/me/recommendations',headers=owner))
+        assert any(p['title']=='Sync fixture' and p['runtime']==101 and 'favorite genres' in p['recommendation_reason'] for p in picks)
+    print('PASS: snapshot sync, persisted favorites and personalized suggestions on the migrated schema.',flush=True)
     engine.dispose()
 
 

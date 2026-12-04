@@ -62,3 +62,5 @@ docker compose exec api pytest -q
 ```
 
 The ingestion tests use fictional records and mocked HTTP responses so that network failures cannot make the test suite flaky. They exercise normalization, missing values, duplicate detection, source identity, dry runs, strict transaction rollback, existing data preservation, migrations, CLI behavior and catalog/API integration. The live source and PostgreSQL deployment must also be verified in a running environment.
+
+For repeat updates of linked runtimes and genres, use the v0.8 [snapshot synchronization workflow](catalog-sync.md).
