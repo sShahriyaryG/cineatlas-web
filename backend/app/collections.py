@@ -9,6 +9,8 @@ from .models import Collection, CollectionFilm, WatchedFilm, Movie, Rating, User
 from .security import current_user, optional_user
 from .social_access import visible_to
 from .catalog_lock import lock_catalog
+from .activity import emit_collection
+from .models import ActivityEvent
 
 router = APIRouter(prefix='/api', tags=['personal collections'])
 MAX_COLLECTIONS = 100
@@ -103,7 +105,7 @@ def create_collection(payload: CollectionInput, user: User = Depends(current_use
     lock_owner(db, user)
     if db.scalar(select(func.count()).select_from(Collection).where(Collection.user_id == user.id)) >= MAX_COLLECTIONS:
         raise HTTPException(409, 'Collection limit reached')
-    row = Collection(user_id=user.id, **payload.model_dump()); db.add(row); db.commit()
+    row = Collection(user_id=user.id, **payload.model_dump()); db.add(row); emit_collection(db,user,row); db.commit()
     return summary(db, row)
 
 
@@ -115,7 +117,9 @@ def own_collection(identity: int, user: User = Depends(current_user), db: Sessio
 @router.patch('/me/collections/{identity}')
 def update_collection(identity: int, payload: CollectionInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     lock_owner(db, user); row = owned(db, user, identity)
+    changed=any(getattr(row,key)!=value for key,value in payload.model_dump().items())
     for key, value in payload.model_dump().items(): setattr(row, key, value)
+    if changed: emit_collection(db,user,row)
     db.commit(); return summary(db, row)
 
 
@@ -123,6 +127,7 @@ def update_collection(identity: int, payload: CollectionInput, user: User = Depe
 def delete_collection(identity: int, confirmation: str = Query(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
     if confirmation != 'DELETE': raise HTTPException(422, 'Type DELETE to confirm')
     lock_owner(db, user); row = owned(db, user, identity)
+    db.execute(delete(ActivityEvent).where(ActivityEvent.collection_id==identity))
     db.execute(delete(CollectionFilm).where(CollectionFilm.collection_id == identity)); db.delete(row); db.commit()
     return Response(status_code=204)
 
@@ -135,18 +140,20 @@ def own_films(identity: int, params: dict = Depends(page_params), user: User = D
 
 @router.put('/me/collections/{identity}/films/{movie_id}')
 def add_film(identity: int, movie_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    lock_owner(db, user); owned(db, user, identity); require_movie(db, movie_id)
+    lock_owner(db, user); collection=owned(db, user, identity); require_movie(db, movie_id)
     if not db.get(CollectionFilm, (identity, movie_id)):
         count, last = db.execute(select(func.count(), func.max(CollectionFilm.position)).where(CollectionFilm.collection_id == identity)).one()
         if count >= MAX_FILMS: raise HTTPException(409, 'Collection film limit reached')
-        db.add(CollectionFilm(collection_id=identity, movie_id=movie_id, position=(last+1 if last is not None else 0))); db.commit()
+        db.add(CollectionFilm(collection_id=identity, movie_id=movie_id, position=(last+1 if last is not None else 0))); emit_collection(db,user,collection); db.commit()
     return {'saved': True}
 
 
 @router.delete('/me/collections/{identity}/films/{movie_id}')
 def remove_film(identity: int, movie_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    lock_owner(db, user); owned(db, user, identity)
-    db.execute(delete(CollectionFilm).where(CollectionFilm.collection_id == identity, CollectionFilm.movie_id == movie_id)); db.commit()
+    lock_owner(db, user); collection=owned(db, user, identity)
+    result=db.execute(delete(CollectionFilm).where(CollectionFilm.collection_id == identity, CollectionFilm.movie_id == movie_id))
+    if result.rowcount: emit_collection(db,user,collection)
+    db.commit()
     return {'saved': False}
 
 

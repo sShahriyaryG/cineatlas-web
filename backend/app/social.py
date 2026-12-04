@@ -8,6 +8,7 @@ from .db import get_db
 from .models import User, UserFollow, Friendship, PersonFollow, UserBlock, Person, Review
 from .security import current_user, optional_user
 from .catalog_lock import lock_catalog
+from .activity import emit_notification
 from .social_access import blocked, clear_pair, visible_to
 
 router = APIRouter(prefix='/api', tags=['social connections'])
@@ -140,15 +141,16 @@ def change_relationship(identity:int,payload:Change,user:User=Depends(current_us
     else:
         if not target.is_active or not target.profile_public or blocked(db,a,b): raise HTTPException(404,'Member not available')
         if action=='follow':
-            if not follow: db.add(UserFollow(follower_id=a,followed_id=b))
+            if not follow:
+                db.add(UserFollow(follower_id=a,followed_id=b)); emit_notification(db,b,a,'follow')
         elif action=='request':
             if not user.profile_public or not target.allow_friend_requests: raise HTTPException(403,'Friend requests not available')
             if row is not None: raise HTTPException(409,'Relationship already exists')
-            db.add(Friendship(low_id=pair[0],high_id=pair[1],requester_id=a,status='pending'))
+            db.add(Friendship(low_id=pair[0],high_id=pair[1],requester_id=a,status='pending')); emit_notification(db,b,a,'friend_request')
         elif action=='accept':
             if not user.profile_public: raise HTTPException(403,'Make your profile public to accept requests')
             if row is None or row.status!='pending' or row.requester_id!=b: raise HTTPException(409,'No incoming request to accept')
-            row.status='accepted'
+            row.status='accepted'; emit_notification(db,b,a,'friend_accepted')
     db.commit();return {'ok':True}
 
 @router.get('/me/social/people/{identity}')

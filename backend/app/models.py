@@ -456,3 +456,40 @@ class CommentReport(Base):
     body_snapshot: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(12), default='pending')
     __table_args__ = (CheckConstraint("status IN ('pending','hidden','dismissed')", name='valid_comment_report_status'),)
+
+
+class ActivityPreferences(Base):
+    __tablename__ = 'activity_preferences'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    social: Mapped[bool] = mapped_column(Boolean, default=True)
+    reactions: Mapped[bool] = mapped_column(Boolean, default=True)
+    comments: Mapped[bool] = mapped_column(Boolean, default=True)
+    share_reviews: Mapped[bool] = mapped_column(Boolean, default=False)
+    share_collections: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Notification(Base):
+    __tablename__ = 'notifications'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recipient_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    subject_id: Mapped[int] = mapped_column(Integer)
+    review_id: Mapped[int | None] = mapped_column(ForeignKey('reviews.id', ondelete='CASCADE'), nullable=True, index=True)
+    comment_id: Mapped[int | None] = mapped_column(ForeignKey('review_comments.id', ondelete='CASCADE'), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    read: Mapped[bool] = mapped_column(Boolean, default=False)
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False)
+    __table_args__ = (UniqueConstraint('recipient_id','actor_id','kind','subject_id',name='unique_notification_event'),
+        CheckConstraint("kind IN ('follow','friend_request','friend_accepted','review_like','comment_like','review_comment','comment_reply')", name='valid_notification_kind'),
+        CheckConstraint('recipient_id <> actor_id', name='valid_notification_pair'))
+
+
+class ActivityEvent(Base):
+    __tablename__ = 'activity_events'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    review_id: Mapped[int | None] = mapped_column(ForeignKey('reviews.id', ondelete='CASCADE'), nullable=True, unique=True)
+    collection_id: Mapped[int | None] = mapped_column(ForeignKey('collections.id', ondelete='CASCADE'), nullable=True, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (CheckConstraint('(review_id IS NULL) <> (collection_id IS NULL)', name='valid_activity_subject'),)

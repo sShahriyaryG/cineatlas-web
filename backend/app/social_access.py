@@ -17,6 +17,8 @@ def blocked(db, a, b):
 
 
 def clear_pair(db, a, b):
+    from .activity import dismiss_pair
+    dismiss_pair(db,a,b)
     db.execute(delete(UserFollow).where(or_(
         (UserFollow.follower_id == a) & (UserFollow.followed_id == b),
         (UserFollow.follower_id == b) & (UserFollow.followed_id == a))))
@@ -25,6 +27,8 @@ def clear_pair(db, a, b):
 
 def clear_user(db, identity):
     from .models import PersonFollow
+    from .activity import cleanup_account_events
+    cleanup_account_events(db,identity)
     for model, a, b in ((UserFollow,UserFollow.follower_id,UserFollow.followed_id),
                         (UserBlock,UserBlock.blocker_id,UserBlock.blocked_id),
                         (Friendship,Friendship.low_id,Friendship.high_id)):
