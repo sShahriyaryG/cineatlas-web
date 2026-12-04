@@ -18,6 +18,7 @@ from .profiles import router as profiles_router
 from .collections import router as collections_router
 from .social import router as social_router
 from .social_access import visible_to
+from .activity import router as activity_router, emit_review
 from .interactions import router as interactions_router, review_out, review_access, cleanup_reviews, mutation, ReviewEdit
 from .models import WatchedFilm, CollectionFilm
 from .audit import log_action
@@ -42,6 +43,7 @@ app.include_router(profiles_router)
 app.include_router(collections_router)
 app.include_router(social_router)
 app.include_router(interactions_router)
+app.include_router(activity_router)
 app.add_middleware(CORSMiddleware,allow_origins=list(WEB_ORIGINS),allow_credentials=True,allow_methods=['GET','POST','PUT','DELETE','PATCH'],allow_headers=['Authorization','Content-Type','X-Auth-Transport','X-Session-ID'])
 
 @app.middleware('http')
@@ -290,7 +292,7 @@ def reviews(movie_id:int,sort:Literal['recent','oldest','liked','discussed']='re
     return data
 @app.post('/api/movies/{movie_id}/reviews',status_code=201)
 def write_review(movie_id:int,payload:ReviewInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
-    mutation(db,user);must_movie(db,movie_id);r=Review(movie_id=movie_id,user_id=user.id,**payload.model_dump());db.add(r);db.commit();return {'id':r.id}
+    mutation(db,user);must_movie(db,movie_id);r=Review(movie_id=movie_id,user_id=user.id,**payload.model_dump());db.add(r);emit_review(db,user,r);db.commit();return {'id':r.id}
 @app.delete('/api/reviews/{review_id}',status_code=204)
 def remove_review(review_id:int,user:User=Depends(current_user),db:Session=Depends(get_db)):
     mutation(db,user);r=db.get(Review,review_id)

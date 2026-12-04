@@ -10,6 +10,7 @@ from .security import current_user, optional_user, require_role
 from .social_access import blocked, blocked_ids, visible_to
 from .catalog_lock import lock_catalog
 from .audit import log_action
+from .activity import emit_notification, cleanup_review_events
 
 router = APIRouter(prefix='/api')
 
@@ -102,12 +103,14 @@ def comment_out(db,c,viewer):
         **(reaction_summary(db,CommentReaction,CommentReaction.comment_id,c.id,viewer) if not c.deleted else {'likes':0,'dislikes':0,'my_reaction':'none'})}
 
 
-def set_reaction(db,model,key,identity,user,value):
+def set_reaction(db,model,key,identity,user,value,recipient,review_id,comment_id=None):
     old=db.get(model,(identity,user.id))
+    changed=old is None or old.value!=value
     if value=='none':
         if old: db.delete(old)
     elif old: old.value=value
     else: db.add(model(**{key.key:identity,'user_id':user.id,'value':value}))
+    if value=='like' and changed: emit_notification(db,recipient,user.id,'comment_like' if comment_id else 'review_like',identity,review_id,comment_id)
     db.commit()
     return reaction_summary(db,model,key,identity,user)
 
@@ -115,7 +118,7 @@ def set_reaction(db,model,key,identity,user,value):
 def react_review(identity:int,payload:ReactionInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
     mutation(db,user); r=review_access(db,identity,user)
     if r.user_id==user.id: raise HTTPException(422,'Cannot react to your own review')
-    return set_reaction(db,ReviewReaction,ReviewReaction.review_id,identity,user,payload.value)
+    return set_reaction(db,ReviewReaction,ReviewReaction.review_id,identity,user,payload.value,r.user_id,r.id)
 
 @router.patch('/reviews/{identity}')
 def edit_review(identity:int,payload:ReviewEdit,user:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -142,11 +145,17 @@ def comments(identity:int,page:int=Query(1,ge=1),size:int=Query(10,ge=1,le=30),v
 
 @router.post('/reviews/{identity}/comments',status_code=201)
 def create_comment(identity:int,payload:NewComment,user:User=Depends(current_user),db:Session=Depends(get_db)):
-    mutation(db,user); review_access(db,identity,user)
+    mutation(db,user); review=review_access(db,identity,user)
+    parent=None
     if payload.parent_id:
         parent=comment_access(db,payload.parent_id,user)
         if parent.review_id!=identity or parent.parent_id is not None: raise HTTPException(422,'Replies must belong to a top-level comment in this review')
-    c=ReviewComment(review_id=identity,user_id=user.id,**payload.model_dump());db.add(c);db.commit()
+    c=ReviewComment(review_id=identity,user_id=user.id,**payload.model_dump());db.add(c);db.flush()
+    if parent and parent.user_id is not None:
+        emit_notification(db,parent.user_id,user.id,'comment_reply',c.id,identity,c.id)
+    if not parent or parent.user_id!=review.user_id:
+        emit_notification(db,review.user_id,user.id,'review_comment',c.id,identity,c.id)
+    db.commit()
     return comment_out(db,c,user)
 
 @router.patch('/comments/{identity}')
@@ -168,7 +177,7 @@ def delete_comment(identity:int,user:User=Depends(current_user),db:Session=Depen
 def react_comment(identity:int,payload:ReactionInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
     mutation(db,user); c=comment_access(db,identity,user)
     if c.user_id==user.id: raise HTTPException(422,'Cannot react to your own comment')
-    return set_reaction(db,CommentReaction,CommentReaction.comment_id,identity,user,payload.value)
+    return set_reaction(db,CommentReaction,CommentReaction.comment_id,identity,user,payload.value,c.user_id,c.review_id,c.id)
 
 @router.post('/comments/{identity}/reports',status_code=201)
 def report_comment(identity:int,payload:Reason,user:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -205,6 +214,7 @@ def cleanup_reviews(db,ids,archive=False):
     reports=db.scalars(select(CommentReport).where(CommentReport.comment_id.in_(comments))).all()
     if reports and not archive:raise HTTPException(409,'Review has comment report history; contact an administrator')
     history=[{'id':r.id,'comment_id':r.comment_id,'reason':r.reason,'status':r.status,'body_snapshot':r.body_snapshot} for r in reports]
+    cleanup_review_events(db,ids)
     db.execute(delete(CommentReport).where(CommentReport.comment_id.in_(comments)))
     db.execute(delete(CommentReaction).where(CommentReaction.comment_id.in_(comments)))
     db.execute(delete(ReviewComment).where(ReviewComment.review_id.in_(ids),ReviewComment.parent_id.is_not(None)))

@@ -66,14 +66,20 @@ def main():
     with engine.begin() as conn:
         legacy_review = conn.execute(text("INSERT INTO reviews (user_id,movie_id,title,body,spoiler,hidden,created_at) VALUES (:user,:film,'Legacy review','Preserve existing review',true,false,CURRENT_TIMESTAMP) RETURNING id"), {'user':legacy_user_id,'film':movie_id}).scalar_one()
         legacy_report = conn.execute(text("INSERT INTO reports (user_id,review_id,reason,status) VALUES (:user,:review,'Existing report','dismissed') RETURNING id"), {'user':legacy_user_id,'review':legacy_review}).scalar_one()
+    command.upgrade(config, '0013_community_interactions')
+    with engine.begin() as conn:
+        legacy_comment = conn.execute(text("INSERT INTO review_comments (review_id,user_id,body,spoiler,hidden,deleted,created_at) VALUES (:review,:user,'Existing comment',true,false,false,CURRENT_TIMESTAMP) RETURNING id"), {'review':legacy_review,'user':legacy_user_id}).scalar_one()
     command.upgrade(config, 'head')
     with engine.connect() as conn:
+        assert conn.execute(text('SELECT body FROM review_comments WHERE id=:id'), {'id':legacy_comment}).scalar_one()=='Existing comment'
+        for table in ('activity_preferences','notifications','activity_events'):
+            assert conn.execute(text('SELECT COUNT(*) FROM '+table)).scalar_one()==0
         assert tuple(conn.execute(text('SELECT profile_public,allow_friend_requests,relationships_public FROM users WHERE id=:id'), {'id':legacy_user_id}).one()) == (False,True,False)
         assert conn.execute(text('SELECT COUNT(*) FROM collection_films WHERE collection_id=:cid AND movie_id=:film'), {'cid':legacy_collection,'film':movie_id}).scalar_one()==1
         assert conn.execute(text('SELECT COUNT(*) FROM watched_films WHERE user_id=:user AND movie_id=:film'), {'user':legacy_user_id,'film':movie_id}).scalar_one()==1
         assert tuple(conn.execute(text('SELECT title,body,spoiler,hidden FROM reviews WHERE id=:id'),{'id':legacy_review}).one()) == ('Legacy review','Preserve existing review',True,False)
         assert conn.execute(text('SELECT status FROM reports WHERE id=:id'),{'id':legacy_report}).scalar_one()=='dismissed'
-        for table in ('user_follows','friendships','person_follows','user_blocks','review_reactions','review_comments','comment_reactions','comment_reports'):
+        for table in ('user_follows','friendships','person_follows','user_blocks','review_reactions','comment_reactions','comment_reports'):
             assert conn.execute(text('SELECT COUNT(*) FROM '+table)).scalar_one()==0
     command.upgrade(config, 'head')  # A repeated upgrade is a no-op.
 
@@ -154,6 +160,8 @@ def main():
         target=f'/api/me/social/members/{peer_id}'; reverse=f'/api/me/social/members/{owner_id}'
         for action in ('follow','follow','request'):
             checked_json(client.post(target,headers=headers,json={'action':action}))
+        assert {n['kind'] for n in checked_json(client.get('/api/me/notifications',headers=peer_headers))['items']}=={'follow','friend_request'}
+        assert checked_json(client.get('/api/me/notifications/count',headers=peer_headers))['unread']==2
         assert client.post(target,headers=headers,json={'action':'accept'}).status_code==409
         checked_json(client.post(reverse,headers=peer_headers,json={'action':'accept'}))
         assert checked_json(client.get('/api/me/social/lists/friends',headers=headers))['items'][0]['id']==peer_id
@@ -175,8 +183,17 @@ def main():
         assert checked_json(client.get('/api/me/social/lists/friends',headers=headers))['total']==0
         print('PASS: social relationship lifecycle, privacy, block cleanup and catalog-person following.',flush=True)
         # Exercise the new interactions using the migrated schema and separate accounts.
+        activity_prefs=checked_json(client.get('/api/me/activity/preferences',headers=headers))
+        assert activity_prefs==dict(social=True,reactions=True,comments=True,share_reviews=False,share_collections=False)
+        activity_prefs['share_reviews']=True
+        checked_json(client.patch('/api/me/activity/preferences',headers=headers,json=activity_prefs))
+        checked_json(client.post(reverse,headers=peer_headers,json={'action':'follow'}))
         review=checked_json(client.post(f'/api/movies/{movie_id}/reviews',headers=headers,json={'title':'CI interaction review','body':'A meaningful review'}),201)['id']
+        assert checked_json(client.get('/api/me/activity',headers=peer_headers))['items'][0]['href']==f'/movies/{movie_id}'
         assert checked_json(client.put(f'/api/reviews/{review}/reaction',headers=peer_headers,json={'value':'like'}))['likes']==1
+        assert 'review_like' in {n['kind'] for n in checked_json(client.get('/api/me/notifications',headers=headers))['items']}
+        checked_json(client.post('/api/me/notifications/read-all',headers=headers))
+        assert checked_json(client.get('/api/me/notifications/count',headers=headers))['unread']==0
         comment=checked_json(client.post(f'/api/reviews/{review}/comments',headers=peer_headers,json={'body':'A comment','spoiler':True}),201)['id']
         reply=checked_json(client.post(f'/api/reviews/{review}/comments',headers=headers,json={'body':'A reply','parent_id':comment}),201)['id']
         checked_json(client.put(f'/api/comments/{comment}/reaction',headers=headers,json={'value':'dislike'}))
@@ -188,6 +205,8 @@ def main():
         assert client.get(f'/api/reviews/{review}/comments',headers=peer_headers).status_code==404
         checked_json(client.post(target,headers=headers,json={'action':'unblock'}))
         assert client.delete(f'/api/reviews/{review}',headers=headers).status_code==204
+        assert checked_json(client.get('/api/me/activity',headers=peer_headers))['total']==0
+        assert checked_json(client.get('/api/me/notifications',headers=headers))['total']==0
         print('PASS: existing review preservation, reactions, replies, blocking and cleanup.',flush=True)
         sessions = checked_json(client.get('/api/auth/sessions', headers=headers))
         assert len(sessions) == 1 and sessions[0]['current'] is True
