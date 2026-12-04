@@ -28,7 +28,8 @@ Security events include generic failed login, session creation/revocation, all-s
 
 ## Local development and production
 
-Docker Compose intentionally defaults `CINEATLAS_COOKIE_SECURE=false` for local HTTP. Open `http://localhost:5173` (or consistently use `127.0.0.1`). Frontend defaults to the same hostname on port 8000. Do not expose this local HTTP configuration publicly. For production use HTTPS, set `CINEATLAS_COOKIE_SECURE=true`, set `CINEATLAS_WEB_ORIGINS` to explicit trusted frontend origins (comma-separated, no wildcard), set `VITE_API_URL` for the deployed same-site API or `/api` behind a same-origin proxy, configure trusted proxies, and ensure that production cookie and origin settings are tested. The code defaults to secure cookies outside Compose unless explicitly disabled. Separate, cross-site frontend/API hosting is not supported by this Strict-cookie configuration. This branch is a foundation, not a production security audit or a complete password-reset/MFA solution.
+Local Compose uses HTTP cookies on the development services bound to the loopback interface. Open `http://localhost:5173` consistently. Release Compose enables secure cookies, validates one canonical HTTPS origin, and serves the production frontend and API from that origin. The release image applies a same-origin script policy, blocks framing, and keeps API responses out of browser caches. Deploy the host reverse proxy with an exact list of trusted upstream addresses and verify the actual signed-in browser flow. Password recovery and MFA remain future work. [Release deployment and recovery](release-deployment.md)
+
 
 ## Verification
 

@@ -2,6 +2,15 @@
 
 Notable CineAtlas development milestones are documented here. CineAtlas is a **development and portfolio project**, not a production deployment. Release entries summarize implemented functionality; they do not imply that every dataset is bundled or that future roadmap features are available.
 
+## v0.9.0 — Release Readiness
+
+- Package the compiled React frontend and FastAPI API in a non-root release image. A separate Compose configuration binds the application to loopback for an operator-selected TLS reverse proxy. Local development continues to use the web and API services.
+- Add database-aware readiness, validate release settings at startup, and apply explicit caching and browser response headers. Production starts from Alembic migrations.
+- Constrain the Python 3.12 Linux dependency resolution across Docker and CI, including the FastAPI/OpenTelemetry pairing fixed in v0.8.0. Pin the browser test driver independently.
+- Batch community rating summaries for watchlists and recommendations. Alembic revision `0017_rating_movie_index` adds an index on `ratings.movie_id`.
+- Use a native sign-in dialog, announce request errors, and preserve keyboard focus and selection announcements when paging through For You.
+- Add a release-image CI job and extend PostgreSQL, Chromium and backend tests. Document upgrades, restore verification, staging, deployment and recovery.
+
 ## v0.8.0 — Personalized Discovery and Catalog Sync
 
 - For You and the signed-in dashboard use watched history, ratings, favorite genres and followed cinema professionals. Each For You card shows a reason. Members can browse successive groups of eligible films.

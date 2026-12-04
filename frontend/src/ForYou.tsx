@@ -60,6 +60,12 @@ export function ForYou({request,navigate}:{request:Api;navigate:Navigate}){
   const choices = useResource<Choice[]>(request,'/me/favorite-genres');
   const picks = useResource<Pick[]>(request,`/me/recommendations?mix=${mix}`);
   const result = picks.result;
+  const [lastPageCount, setLastPageCount] = useState(0);
+  const pages = result.status==='ready' ? result.data[0]?.recommendation_pages ?? 0 : lastPageCount;
+  useEffect(()=>{
+    if(result.status==='ready')setLastPageCount(result.data[0]?.recommendation_pages ?? 0);
+  },[result]);
+
   return <>
     <p className="muted">Find unwatched films based on your favorite genres, ratings, watched films and the people you follow.</p>
     <details className="genre-preferences"><summary>Favorite genres</summary>
@@ -68,14 +74,16 @@ export function ForYou({request,navigate}:{request:Api;navigate:Navigate}){
        choices.result.data.length?<GenreForm request={request} choices={choices.result.data} onSave={()=>{setMix(0);picks.retry()}}/>:
        <p>Genres will appear here as they are added to the catalog.</p>}
     </details>
+    {pages>1 && <div className="activity-toolbar">
+      <button className="secondary-button" aria-disabled={result.status!=='ready'}
+        onClick={()=>{if(result.status==='ready')setMix((mix+1)%pages)}}>Show another selection</button>
+    </div>}
+    <span role="status" aria-live="polite">{result.status==='loading' ? 'Loading recommendations…' :
+      result.status==='ready' && pages>1 ? `Selection ${mix%pages+1} of ${pages}` : ''}</span>
     {result.status==='loading'?<CatalogSkeleton/>:
      result.status==='error'?<div role="alert">Could not load recommendations. <button onClick={picks.retry}>Retry</button></div>:
      result.data.length===0?<p className="empty">There are no unwatched, unrated films left to suggest in this catalog.</p>:
      <>
-       {result.data[0].recommendation_pages>1 && <div className="activity-toolbar">
-         <button className="secondary-button" onClick={()=>setMix((mix+1)%result.data[0].recommendation_pages)}>Show another selection</button>
-         <span>Selection {mix%result.data[0].recommendation_pages+1} of {result.data[0].recommendation_pages}</span>
-       </div>}
        <div className="recommendation-grid">{result.data.map(movie=>
          <div key={movie.id}><MovieCard movie={movie} navigate={navigate}/><p className="pick-reason">{movie.recommendation_reason}</p></div>
        )}</div>

@@ -19,14 +19,14 @@ services:
       CINEATLAS_COOKIE_SECURE: ${CINEATLAS_COOKIE_SECURE:-false}
       CINEATLAS_WEB_ORIGINS: ${CINEATLAS_WEB_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
   web:
     build: ./frontend
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     depends_on:
       - api
 volumes:

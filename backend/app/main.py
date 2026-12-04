@@ -8,7 +8,13 @@ from pydantic import BaseModel, Field, EmailStr, ConfigDict, field_validator
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError
-from .db import Base,engine,get_db
+from .db import Base,engine,get_db,PRODUCTION
+from functools import lru_cache
+from pathlib import Path
+from alembic.script import ScriptDirectory
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from .release import mount_web
 from .models import User,Movie,Rating,Review,Watchlist,EditSuggestion,Report,MovieSource,Genre,MovieGenre,Person,MovieCredit,MovieEnrichmentField,AuthSession,MovieMetadataOverride,PersonMetadataOverride
 from .catalog import set_movie_genres, parse_genres
 from .catalog_lock import lock_catalog
@@ -34,9 +40,10 @@ from .security import (hash_password, verify_password, current_user, require_rol
 
 @asynccontextmanager
 async def lifespan(app):
-    Base.metadata.create_all(bind=engine) # development convenience; deploy with migrations
+    if not PRODUCTION:
+        Base.metadata.create_all(bind=engine)
     yield
-app=FastAPI(title='CineAtlas API',version='0.8.0',lifespan=lifespan)
+app=FastAPI(title='CineAtlas API',version='0.9.0',lifespan=lifespan, openapi_url=None if PRODUCTION else '/openapi.json')
 app.include_router(contributions_router)
 app.include_router(admin_router)
 app.include_router(recommendations_router)
@@ -100,6 +107,14 @@ def safe_user(u): return {'id':u.id,'username':u.username,'role':u.role,'bio':u.
 def movie_out(db,m,summary=None):
     avg,count=summary if summary is not None else db.execute(select(func.avg(Rating.score),func.count(Rating.id)).where(Rating.movie_id==m.id)).one()
     return {'id':m.id,'title':m.title,'year':m.year,'genres':[g.name for g in m.genre_entries],'synopsis':m.synopsis,'poster_url':m.poster_url,'runtime':m.runtime,'language':m.language,'country':m.country,**movie_summary(m),'average_rating':round(float(avg),1) if avg is not None else None,'rating_count':count}
+def movie_cards(db, movie_ids):
+    """Fetch card fields and community aggregates for the entire requested set."""
+    stmt = (select(Movie, func.avg(Rating.score), func.count(Rating.id))
+            .outerjoin(Rating, Rating.movie_id == Movie.id)
+            .where(Movie.id.in_(movie_ids)).group_by(Movie.id).order_by(Movie.id))
+    return [movie_out(db, movie, (average, count)) for movie, average, count in db.execute(stmt)]
+
+
 def must_movie(db,id):
     m=db.get(Movie,id)
     if not m:raise HTTPException(404,'Movie not found')
@@ -107,6 +122,22 @@ def must_movie(db,id):
 
 @app.get('/api/health')
 def health():return {'status':'ok'}
+
+@lru_cache(maxsize=1)
+def migration_head():
+    return ScriptDirectory(str(Path(__file__).resolve().parents[1] / 'alembic')).get_current_head()
+
+
+@app.get('/api/ready')
+def readiness(db:Session=Depends(get_db)):
+    try:
+        revisions = db.scalars(text('SELECT version_num FROM alembic_version')).all()
+    except SQLAlchemyError:
+        revisions = []
+    if revisions != [migration_head()]:
+        raise HTTPException(503, 'Database is not ready')
+    return {'status': 'ready'}
+
 @app.post('/api/auth/register',status_code=201)
 def register(payload:SignUp,request:Request,response:Response,db:Session=Depends(get_db)):
     transport=transport_for(request)
@@ -310,8 +341,7 @@ def report_review(review_id:int,payload:ReportInput,user:User=Depends(current_us
 
 @app.get('/api/me/watchlist')
 def get_watchlist(user:User=Depends(current_user),db:Session=Depends(get_db)):
-    ids=db.scalars(select(Watchlist.movie_id).where(Watchlist.user_id==user.id)).all()
-    return [movie_out(db,m) for m in db.scalars(select(Movie).where(Movie.id.in_(ids))).all()]
+    return movie_cards(db, select(Watchlist.movie_id).where(Watchlist.user_id == user.id))
 @app.put('/api/me/watchlist/{movie_id}')
 def add_watchlist(movie_id:int,user:User=Depends(current_user),db:Session=Depends(get_db)):
     must_movie(db,movie_id)
@@ -579,3 +609,7 @@ def archive_search(q:str=Query(...,min_length=1,max_length=200),db:Session=Depen
     return {'films':movie_search_result(db,options),
             'people':people_page(db,q,None,1,5,'relevance'),
             **{category:classification_page(db,category,q,1,5,'relevance') for category in CLASSIFICATIONS}}
+
+
+if PRODUCTION:
+    mount_web(app, Path(__file__).resolve().parents[1] / 'web')
