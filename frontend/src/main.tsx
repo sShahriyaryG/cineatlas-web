@@ -1,3 +1,4 @@
+import {ConnectionsPage} from './Social';
 import {CollectionIndex,CollectionDetail,WatchedPage} from './Collections';
 import './collections.css';
 import React,{useState,useEffect,useCallback,useRef} from 'react';
@@ -120,8 +121,9 @@ function App({session,transition,onSignOut}:{session:SessionView;transition:(exp
  {route.kind==='movie'&&authReady&&<MoviePage key={moviePath(route.id)} id={route.id} request={request} navigate={navigate} back={back} user={user} saved={watchlist.some(w=>w.id===route.id)} watchState={user?watchState:'ready'} onSignIn={()=>setAuth('login')} onWatch={watch} onRating={updateRating} notify={notify}/>}
  {route.kind==='directory'&&<DirectoryPage key={path} category={route.category} request={request} navigate={navigate} back={back} cache={browseCache.current}/>}
  {route.kind==='classification'&&<ClassificationPage key={path} category={route.category} id={route.id} request={request} navigate={navigate} back={back} cache={browseCache.current} options={filterOptions.result} retryOptions={filterOptions.retry} revision={catalogRevision}/>}
- {route.kind==='person'&&<PersonPage key={`person-${route.id}`} id={route.id} request={request} navigate={navigate} back={back}/>}
- {view==='community'&&<CommunityDirectory request={request} navigate={navigate}/>}
+ {route.kind==='person'&&<PersonPage key={`person-${route.id}`} id={route.id} request={request} navigate={navigate} back={back} signedIn={!!user}/>}
+ {view==='connections'&&(!authReady?<section className="main-content" role="status">{authError||'Checking your session…'}</section>:user?<ConnectionsPage request={request} navigate={navigate}/>:<section className="main-content subpage"><h1>My connections</h1><p>Sign in to manage your connections.</p><button className="primary" onClick={()=>setAuth('login')}>Sign in</button></section>)}
+ {view==='community'&&<CommunityDirectory request={request} navigate={navigate} signedIn={!!user}/>}
  {route.kind==='member'&&<PublicProfile key={route.id} id={route.id} request={request} navigate={navigate}/>}
  {view==='profile'&&(!authReady?<section className="main-content" role="status">{authError||'Checking your session…'}</section>:user?<OwnProfile request={request} navigate={navigate} onSecurity={()=>setSecurityOpen(true)}/>:<section className="main-content subpage"><h1>My profile</h1><p>Sign in to manage your profile.</p><button className="primary" onClick={()=>setAuth('login')}>Sign in</button></section>)}
  {view==='not-found'&&<PageMessage title="Page not found" description="This page does not exist in CineAtlas." back={back}/>}

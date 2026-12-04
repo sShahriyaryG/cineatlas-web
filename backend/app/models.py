@@ -15,6 +15,8 @@ class User(Base):
     bio: Mapped[str] = mapped_column(Text,default='')
     display_name: Mapped[str] = mapped_column(String(80),default='',server_default='')
     profile_public: Mapped[bool] = mapped_column(Boolean,default=False,server_default=text('false'))
+    allow_friend_requests: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text('true'))
+    relationships_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text('false'))
     avatar: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
     is_active: Mapped[bool] = mapped_column(Boolean,default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=utcnow)
@@ -384,3 +386,36 @@ class CollectionFilm(Base):
     position: Mapped[int] = mapped_column(Integer)
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (CheckConstraint('position >= 0', name='valid_collection_position'),)
+
+
+class UserFollow(Base):
+    __tablename__ = 'user_follows'
+    follower_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    followed_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (CheckConstraint('follower_id <> followed_id', name='valid_user_follows_pair'),)
+
+
+class UserBlock(Base):
+    __tablename__ = 'user_blocks'
+    blocker_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    blocked_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (CheckConstraint('blocker_id <> blocked_id', name='valid_user_blocks_pair'),)
+
+
+class Friendship(Base):
+    __tablename__ = 'friendships'
+    low_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    high_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    requester_id: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(8), default='pending')
+    __table_args__ = (CheckConstraint('low_id < high_id', name='valid_friendships_pair'), CheckConstraint('requester_id = low_id OR requester_id = high_id', name='valid_friend_requester'), CheckConstraint("status IN ('pending','accepted')", name='valid_friend_status'),)
+
+
+class PersonFollow(Base):
+    __tablename__ = 'person_follows'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey('persons.id', ondelete='CASCADE'), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -6,7 +6,8 @@ from sqlalchemy import select, func, delete
 from sqlalchemy.orm import Session
 from .db import get_db
 from .models import Collection, CollectionFilm, WatchedFilm, Movie, Rating, User
-from .security import current_user
+from .security import current_user, optional_user
+from .social_access import visible_to
 from .catalog_lock import lock_catalog
 
 router = APIRouter(prefix='/api', tags=['personal collections'])
@@ -50,9 +51,9 @@ def owned(db, user, identity):
     return row
 
 
-def public(db, identity):
-    row = db.scalar(select(Collection).join(User, User.id == Collection.user_id).where(
-        Collection.id == identity, Collection.is_public.is_(True), User.profile_public.is_(True), User.is_active.is_(True)))
+def public(db, identity, viewer=None):
+    row = db.scalar(visible_to(select(Collection).join(User, User.id == Collection.user_id).where(
+        Collection.id == identity, Collection.is_public.is_(True), User.profile_public.is_(True), User.is_active.is_(True)), User.id, viewer))
     if row is None:
         raise HTTPException(404, 'Collection not available')
     return row
@@ -190,20 +191,20 @@ def membership(movie_id: int, user: User = Depends(current_user), db: Session = 
 
 
 @router.get('/community/members/{user_id}/collections')
-def public_collections(user_id: int, db: Session = Depends(get_db)):
-    if not db.scalar(select(User.id).where(User.id == user_id, User.is_active.is_(True), User.profile_public.is_(True))):
+def public_collections(user_id: int, viewer: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    if not db.scalar(visible_to(select(User.id).where(User.id == user_id, User.is_active.is_(True), User.profile_public.is_(True)), User.id, viewer)):
         raise HTTPException(404, 'Profile not available')
-    rows = db.scalars(select(Collection).join(User, User.id == Collection.user_id).where(Collection.user_id == user_id,
-        Collection.is_public.is_(True), User.profile_public.is_(True), User.is_active.is_(True)).order_by(Collection.id))
+    rows = db.scalars(visible_to(select(Collection).join(User, User.id == Collection.user_id).where(Collection.user_id == user_id,
+        Collection.is_public.is_(True), User.profile_public.is_(True), User.is_active.is_(True)), User.id, viewer).order_by(Collection.id))
     return [summary(db, row) for row in rows]
 
 
 @router.get('/community/collections/{identity}')
-def public_collection(identity: int, db: Session = Depends(get_db)):
-    return summary(db, public(db, identity))
+def public_collection(identity: int, viewer: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    return summary(db, public(db, identity, viewer))
 
 
 @router.get('/community/collections/{identity}/films')
-def public_films(identity: int, params: dict = Depends(page_params), db: Session = Depends(get_db)):
-    public(db, identity)
+def public_films(identity: int, params: dict = Depends(page_params), viewer: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    public(db, identity, viewer)
     return items_page(db, CollectionFilm, CollectionFilm.collection_id == identity, **params)

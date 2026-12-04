@@ -12,7 +12,9 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .db import get_db
 from .models import User
-from .security import authenticate, aware, current_user, now
+from .security import authenticate, aware, current_user, now, optional_user
+from .social_access import visible_to
+from .catalog_lock import lock_catalog
 
 router = APIRouter(prefix='/api', tags=['community profiles'])
 MAX_UPLOAD = 2 * 1024 * 1024
@@ -54,6 +56,9 @@ def own_profile(user: User = Depends(current_user)):
 
 @router.patch('/me/profile')
 def update_profile(payload: ProfileUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    lock_catalog(db)
+    db.refresh(user)
+    if not user.is_active: raise HTTPException(401, "Account unavailable")
     for key, value in payload.model_dump().items():
         setattr(user, key, value)
     db.commit()
@@ -61,20 +66,21 @@ def update_profile(payload: ProfileUpdate, user: User = Depends(current_user), d
 
 
 @router.get('/community/members')
-def members(q: str = Query('', max_length=80), page: int = Query(1, ge=1, le=100000), size: int = Query(12, ge=1, le=24), db: Session = Depends(get_db)):
+def members(q: str = Query('', max_length=80), page: int = Query(1, ge=1, le=100000), size: int = Query(12, ge=1, le=24), viewer: User | None = Depends(optional_user), db: Session = Depends(get_db)):
     q = q.strip()
     if len(q) < 2:
         return {'items': [], 'total': 0, 'page': page, 'size': size}
     stmt = select(User).where(User.is_active.is_(True), User.profile_public.is_(True),
                               or_(User.username.icontains(q, autoescape=True), User.display_name.icontains(q, autoescape=True)))
+    stmt = visible_to(stmt, User.id, viewer)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(func.lower(User.username), User.id).offset((page-1)*size).limit(size))
     return {'items': [identity(u) for u in rows], 'total': total, 'page': page, 'size': size}
 
 
 @router.get('/community/members/{user_id}')
-def public_profile(user_id: int, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.id == user_id, User.is_active.is_(True), User.profile_public.is_(True)))
+def public_profile(user_id: int, viewer: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    user = db.scalar(visible_to(select(User).where(User.id == user_id, User.is_active.is_(True), User.profile_public.is_(True)), User.id, viewer))
     if user is None:
         raise HTTPException(404, 'Profile not available')
     return profile(user)

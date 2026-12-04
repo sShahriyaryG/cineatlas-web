@@ -1,0 +1,9 @@
+.social-panel { margin-block: 1rem; }
+.social-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .6rem; }
+.social-actions [aria-pressed="true"] { text-decoration: underline; font-weight: 700; }
+.social-list, .social-settings { margin-top: 1.25rem; }
+.social-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; padding:.75rem 0; border-bottom:1px solid currentColor; }
+.social-name { min-width:0; overflow-wrap:anywhere; flex:1 1 11rem; }
+.social-name a { color:inherit; }
+.social-choice { display:flex; gap:.6rem; align-items:flex-start; margin-block:.8rem; }
+.social-choice input[type="checkbox"] { width:auto; flex:none; margin-top:.2rem; }

@@ -1,6 +1,6 @@
 export type Category = 'genres'|'countries'|'languages'|'tags';
 export type Directory = Category|'people';
-export type Route = {kind:'home'|'discover'|'search'|'watchlist'|'ratings'|'recommended'|'editor'|'admin'|'not-found'|'profile'|'community'|'watched'|'collections'} | {kind:'movie'|'person'|'member'|'collection'|'public-collection';id:number} | {kind:'directory';category:Directory} | {kind:'classification';category:Category;id:number};
+export type Route = {kind:'home'|'discover'|'search'|'watchlist'|'ratings'|'recommended'|'editor'|'admin'|'not-found'|'profile'|'community'|'connections'|'watched'|'collections'} | {kind:'movie'|'person'|'member'|'collection'|'public-collection';id:number} | {kind:'directory';category:Directory} | {kind:'classification';category:Category;id:number};
 export function parseRoute(path:string):Route {
   const clean=path.replace(/\/+$/,'')||'/';
   switch(clean){
@@ -16,6 +16,7 @@ export function parseRoute(path:string):Route {
     case '/admin': return {kind:'admin'};
     case '/profile': return {kind:'profile'};
     case '/community': return {kind:'community'};
+    case '/community/connections': return {kind:'connections'};
   }
   const directory=/^\/discover\/(people|genres|countries|languages|tags)$/.exec(clean);
   if(directory)return {kind:'directory',category:directory[1] as Directory};
