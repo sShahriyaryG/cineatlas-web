@@ -3,13 +3,14 @@ import {Flag, CheckCircle} from 'lucide-react';
 
 type Props = {
   reviewId: number;
+  kind?: 'review'|'comment';
   signedIn: boolean;
   onSignIn: () => void;
   onReport: (reason: string) => Promise<unknown>;
 };
 
 /** Inline to avoid stacking another dialog on the movie-details dialog. */
-export function ReviewReport({reviewId, signedIn, onSignIn, onReport}: Props) {
+export function ReviewReport({reviewId, kind="review", signedIn, onSignIn, onReport}: Props) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -18,7 +19,7 @@ export function ReviewReport({reviewId, signedIn, onSignIn, onReport}: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const pending = useRef(false);
-  const formId = `review-report-${reviewId}`;
+  const formId = `${kind}-report-${reviewId}`;
   const trimmed = reason.trim();
 
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
@@ -30,7 +31,7 @@ export function ReviewReport({reviewId, signedIn, onSignIn, onReport}: Props) {
       if (!signedIn) { onSignIn(); return; }
       if (!busy) {setOpen(!open); setError('');}
     }} disabled={busy}>
-      <Flag size={14} aria-hidden="true"/> {signedIn ? 'Report review' : 'Sign in to report'}
+      <Flag size={14} aria-hidden="true"/> {signedIn ? `Report ${kind}` : 'Sign in to report'}
     </button>
     {open && <form id={formId} className="report-form" onSubmit={async e => {
       e.preventDefault();
@@ -42,7 +43,7 @@ export function ReviewReport({reviewId, signedIn, onSignIn, onReport}: Props) {
       catch (err) {setError(err instanceof Error ? err.message : 'Unable to submit the report. Please try again.');}
       finally {pending.current = false; setBusy(false);}
     }}>
-      <label htmlFor={`${formId}-reason`}>Why are you reporting this review?</label>
+      <label htmlFor={`${formId}-reason`}>Why are you reporting this {kind}?</label>
       <p id={`${formId}-help`}>For example, harassment, spam, or an unmarked spoiler. An administrator will review your report.</p>
       <textarea ref={input} id={`${formId}-reason`} value={reason} onChange={e=>{setReason(e.target.value);setError('');}} required minLength={5} maxLength={1000} rows={3} disabled={busy} aria-describedby={`${formId}-help ${formId}-count`} placeholder="Describe the issue…"/>
       <div className="report-count" id={`${formId}-count`}>{reason.length} / 1,000 characters · minimum 5</div>

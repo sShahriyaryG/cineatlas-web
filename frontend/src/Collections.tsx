@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef,type FormEvent} from 'react';
-import {Bookmark,Star,Library,CheckCircle,ListPlus,Film} from 'lucide-react';
+import {Bookmark,Star,Library,CheckCircle,ListPlus,Film,MessageSquare} from 'lucide-react';
 import type {Api,Movie,Page} from './catalogTypes';
 import {NavigationLink,type Navigate} from './NavigationLink';
 import {MovieCard,Poster} from './CatalogCards';
@@ -9,7 +9,7 @@ import {memberPath} from './navigation';
 import {collectionPath,collectionApi,filmQuery,yearValid,canMove,type CollectionSummary,type Membership,type FilmSort} from './collections';
 
 export function LibraryTabs({view,navigate,watchCount,ratingCount}:{view:string;navigate:Navigate;watchCount?:number|null;ratingCount?:number|null}){
- const tabs=[{key:'watchlist',href:'/library',label:'Watchlist',icon:Bookmark,count:watchCount},{key:'watched',href:'/library/watched',label:'Watched',icon:CheckCircle},{key:'ratings',href:'/library/ratings',label:'My ratings',icon:Star,count:ratingCount},{key:'collections',href:'/library/collections',label:'Collections',icon:Library}];
+ const tabs=[{key:'watchlist',href:'/library',label:'Watchlist',icon:Bookmark,count:watchCount},{key:'watched',href:'/library/watched',label:'Watched',icon:CheckCircle},{key:'ratings',href:'/library/ratings',label:'My ratings',icon:Star,count:ratingCount},{key:'collections',href:'/library/collections',label:'Collections',icon:Library},{key:'reviews',href:'/library/reviews',label:'My reviews',icon:MessageSquare}];
  return <nav className="library-tabs" aria-label="Library sections">{tabs.map(({key,href,label,icon:Icon,count})=><NavigationLink key={key} href={href} navigate={navigate} aria-current={view===key?'page':undefined} className={view===key?'selected':''}><Icon size={18}/>{label}{count!==undefined&&<span>{count??'—'}</span>}</NavigationLink>)}</nav>;
 }
 function useMutation(request:Api){

@@ -419,3 +419,40 @@ class PersonFollow(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
     person_id: Mapped[int] = mapped_column(ForeignKey('persons.id', ondelete='CASCADE'), primary_key=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class ReviewReaction(Base):
+    __tablename__ = 'review_reactions'
+    review_id: Mapped[int] = mapped_column(ForeignKey('reviews.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(7))
+    __table_args__ = (CheckConstraint("value IN ('like','dislike')", name='valid_review_reaction'),)
+
+class ReviewComment(Base):
+    __tablename__ = 'review_comments'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey('reviews.id', ondelete='CASCADE'), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey('users.id', ondelete='SET NULL'), index=True, nullable=True)
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey('review_comments.id', ondelete='CASCADE'), index=True, nullable=True)
+    body: Mapped[str] = mapped_column(Text)
+    spoiler: Mapped[bool] = mapped_column(Boolean, default=False)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class CommentReaction(Base):
+    __tablename__ = 'comment_reactions'
+    comment_id: Mapped[int] = mapped_column(ForeignKey('review_comments.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(7))
+    __table_args__ = (CheckConstraint("value IN ('like','dislike')", name='valid_comment_reaction'),)
+
+class CommentReport(Base):
+    __tablename__ = 'comment_reports'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), index=True)
+    comment_id: Mapped[int] = mapped_column(ForeignKey('review_comments.id'), index=True)
+    reason: Mapped[str] = mapped_column(Text)
+    body_snapshot: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default='pending')
+    __table_args__ = (CheckConstraint("status IN ('pending','hidden','dismissed')", name='valid_comment_report_status'),)

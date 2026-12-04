@@ -62,12 +62,18 @@ def main():
         legacy_collection = conn.execute(text("INSERT INTO collections (user_id,title,description,is_public,created_at) VALUES (:user,'Legacy collection','Keep me',false,CURRENT_TIMESTAMP) RETURNING id"), {'user':legacy_user_id}).scalar_one()
         conn.execute(text('INSERT INTO collection_films (collection_id,movie_id,position,added_at) VALUES (:cid,:film,0,CURRENT_TIMESTAMP)'), {'cid':legacy_collection,'film':movie_id})
         conn.execute(text('INSERT INTO watched_films (user_id,movie_id,added_at) VALUES (:user,:film,CURRENT_TIMESTAMP)'), {'user':legacy_user_id,'film':movie_id})
+    command.upgrade(config, '0012_social_connections')
+    with engine.begin() as conn:
+        legacy_review = conn.execute(text("INSERT INTO reviews (user_id,movie_id,title,body,spoiler,hidden,created_at) VALUES (:user,:film,'Legacy review','Preserve existing review',true,false,CURRENT_TIMESTAMP) RETURNING id"), {'user':legacy_user_id,'film':movie_id}).scalar_one()
+        legacy_report = conn.execute(text("INSERT INTO reports (user_id,review_id,reason,status) VALUES (:user,:review,'Existing report','dismissed') RETURNING id"), {'user':legacy_user_id,'review':legacy_review}).scalar_one()
     command.upgrade(config, 'head')
     with engine.connect() as conn:
         assert tuple(conn.execute(text('SELECT profile_public,allow_friend_requests,relationships_public FROM users WHERE id=:id'), {'id':legacy_user_id}).one()) == (False,True,False)
         assert conn.execute(text('SELECT COUNT(*) FROM collection_films WHERE collection_id=:cid AND movie_id=:film'), {'cid':legacy_collection,'film':movie_id}).scalar_one()==1
         assert conn.execute(text('SELECT COUNT(*) FROM watched_films WHERE user_id=:user AND movie_id=:film'), {'user':legacy_user_id,'film':movie_id}).scalar_one()==1
-        for table in ('user_follows','friendships','person_follows','user_blocks'):
+        assert tuple(conn.execute(text('SELECT title,body,spoiler,hidden FROM reviews WHERE id=:id'),{'id':legacy_review}).one()) == ('Legacy review','Preserve existing review',True,False)
+        assert conn.execute(text('SELECT status FROM reports WHERE id=:id'),{'id':legacy_report}).scalar_one()=='dismissed'
+        for table in ('user_follows','friendships','person_follows','user_blocks','review_reactions','review_comments','comment_reactions','comment_reports'):
             assert conn.execute(text('SELECT COUNT(*) FROM '+table)).scalar_one()==0
     command.upgrade(config, 'head')  # A repeated upgrade is a no-op.
 
@@ -168,6 +174,21 @@ def main():
         checked_json(client.post(target,headers=headers,json={'action':'unblock'}))
         assert checked_json(client.get('/api/me/social/lists/friends',headers=headers))['total']==0
         print('PASS: social relationship lifecycle, privacy, block cleanup and catalog-person following.',flush=True)
+        # Exercise the new interactions using the migrated schema and separate accounts.
+        review=checked_json(client.post(f'/api/movies/{movie_id}/reviews',headers=headers,json={'title':'CI interaction review','body':'A meaningful review'}),201)['id']
+        assert checked_json(client.put(f'/api/reviews/{review}/reaction',headers=peer_headers,json={'value':'like'}))['likes']==1
+        comment=checked_json(client.post(f'/api/reviews/{review}/comments',headers=peer_headers,json={'body':'A comment','spoiler':True}),201)['id']
+        reply=checked_json(client.post(f'/api/reviews/{review}/comments',headers=headers,json={'body':'A reply','parent_id':comment}),201)['id']
+        checked_json(client.put(f'/api/comments/{comment}/reaction',headers=headers,json={'value':'dislike'}))
+        assert client.delete(f'/api/comments/{comment}',headers=peer_headers).status_code==204
+        tree=checked_json(client.get(f'/api/reviews/{review}/comments'))['items'][0]
+        assert tree['deleted'] and tree['replies'][0]['id']==reply
+        assert checked_json(client.get('/api/me/reviews',headers=headers))['total']==1
+        checked_json(client.post(target,headers=headers,json={'action':'block'}))
+        assert client.get(f'/api/reviews/{review}/comments',headers=peer_headers).status_code==404
+        checked_json(client.post(target,headers=headers,json={'action':'unblock'}))
+        assert client.delete(f'/api/reviews/{review}',headers=headers).status_code==204
+        print('PASS: existing review preservation, reactions, replies, blocking and cleanup.',flush=True)
         sessions = checked_json(client.get('/api/auth/sessions', headers=headers))
         assert len(sessions) == 1 and sessions[0]['current'] is True
         # First verify the normal member cannot directly alter catalog metadata.

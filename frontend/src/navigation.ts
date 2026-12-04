@@ -1,6 +1,6 @@
 export type Category = 'genres'|'countries'|'languages'|'tags';
 export type Directory = Category|'people';
-export type Route = {kind:'home'|'discover'|'search'|'watchlist'|'ratings'|'recommended'|'editor'|'admin'|'not-found'|'profile'|'community'|'connections'|'watched'|'collections'} | {kind:'movie'|'person'|'member'|'collection'|'public-collection';id:number} | {kind:'directory';category:Directory} | {kind:'classification';category:Category;id:number};
+export type Route = {kind:'home'|'discover'|'search'|'watchlist'|'ratings'|'recommended'|'editor'|'admin'|'not-found'|'profile'|'community'|'connections'|'watched'|'collections'|'reviews'} | {kind:'movie'|'person'|'member'|'collection'|'public-collection';id:number} | {kind:'directory';category:Directory} | {kind:'classification';category:Category;id:number};
 export function parseRoute(path:string):Route {
   const clean=path.replace(/\/+$/,'')||'/';
   switch(clean){
@@ -10,6 +10,7 @@ export function parseRoute(path:string):Route {
     case '/watchlist': case '/library': return {kind:'watchlist'};
     case '/library/watched': return {kind:'watched'};
     case '/library/collections': return {kind:'collections'};
+    case '/library/reviews': return {kind:'reviews'};
     case '/library/ratings': return {kind:'ratings'};
     case '/for-you': return {kind:'recommended'};
     case '/editor': return {kind:'editor'};

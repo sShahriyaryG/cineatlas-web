@@ -7,7 +7,8 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select, func, or_, delete
-from .models import WatchedFilm, Collection, CollectionFilm
+from .models import WatchedFilm, Collection, CollectionFilm, CommentReport
+from .interactions import cleanup_reviews, cleanup_member
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .db import get_db
@@ -82,7 +83,8 @@ def overview(_user:User=ADMIN, db:Session=Depends(get_db)):
     return {name:db.scalar(select(func.count()).select_from(model)) or 0 for name,model in {
         'movies':Movie,'people':Person,'members':User,'reports':Report,'contributions':Contribution,'audit_events':AdminAudit}.items()} | {
         'suspended':db.scalar(select(func.count()).select_from(User).where(User.is_active.is_(False))) or 0,
-        'pending_reports':db.scalar(select(func.count()).select_from(Report).where(Report.status=='pending')) or 0,
+        'reports':(db.scalar(select(func.count()).select_from(Report)) or 0)+(db.scalar(select(func.count()).select_from(CommentReport)) or 0),
+        'pending_reports':(db.scalar(select(func.count()).select_from(Report).where(Report.status=='pending')) or 0)+(db.scalar(select(func.count()).select_from(CommentReport).where(CommentReport.status=='pending')) or 0),
         'pending_contributions':(db.scalar(select(func.count()).select_from(Contribution).where(Contribution.status=='pending')) or 0)
         +(db.scalar(select(func.count()).select_from(EditSuggestion).where(EditSuggestion.status=='pending')) or 0)}
 
@@ -125,6 +127,7 @@ def delete_movie_data(db,identity):
     suggestions=db.scalars(select(EditSuggestion).where(EditSuggestion.movie_id==identity)).all()
     archive={'reports':[{'id':r.id,'reason':r.reason,'status':r.status} for r in reports],
              'suggestions':[{'id':s.id,'synopsis':s.synopsis,'reason':s.reason,'status':s.status} for s in suggestions]}
+    archive['comment_reports']=cleanup_reviews(db,select(Review.id).where(Review.movie_id==identity),archive=True)
     for r in reports:db.delete(r)
     for s in suggestions:db.delete(s)
     db.flush()
@@ -287,6 +290,7 @@ def remove_member(identity:int,confirmation:str=Query(...),user:User=ADMIN,db:Se
         raise HTTPException(409,'Member reviews have report history; keep the account suspended')
     if db.scalar(select(EditSuggestion.id).where(EditSuggestion.user_id==identity).limit(1)) or db.scalar(select(Report.id).where(Report.user_id==identity).limit(1)):
         raise HTTPException(409,'Account has historical proposal or report references; keep it suspended')
+    cleanup_member(db,identity)
     db.execute(delete(CollectionFilm).where(CollectionFilm.collection_id.in_(select(Collection.id).where(Collection.user_id==identity))))
     for model in (Rating,Review,Watchlist,WatchedFilm,Collection,AuthSession):
         db.execute(delete(model).where(model.user_id==identity))
