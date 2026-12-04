@@ -464,6 +464,7 @@ class ActivityPreferences(Base):
     social: Mapped[bool] = mapped_column(Boolean, default=True)
     reactions: Mapped[bool] = mapped_column(Boolean, default=True)
     comments: Mapped[bool] = mapped_column(Boolean, default=True)
+    include_followers: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text('false'))
     share_reviews: Mapped[bool] = mapped_column(Boolean, default=False)
     share_collections: Mapped[bool] = mapped_column(Boolean, default=False)
 

@@ -15,7 +15,7 @@ from .catalog_lock import lock_catalog
 from .contributions import router as contributions_router
 from .admin import router as admin_router
 from .profiles import router as profiles_router
-from .collections import router as collections_router
+from .collections import router as collections_router, ensure_watched, lock_owner
 from .social import router as social_router
 from .social_access import visible_to
 from .activity import router as activity_router, emit_review
@@ -36,7 +36,7 @@ from .security import (hash_password, verify_password, current_user, require_rol
 async def lifespan(app):
     Base.metadata.create_all(bind=engine) # development convenience; deploy with migrations
     yield
-app=FastAPI(title='CineAtlas API',version='0.6.0',lifespan=lifespan)
+app=FastAPI(title='CineAtlas API',version='0.7.0',lifespan=lifespan)
 app.include_router(contributions_router)
 app.include_router(admin_router)
 app.include_router(profiles_router)
@@ -276,7 +276,9 @@ def delete_movie(movie_id:int,db:Session=Depends(get_db),user:User=Depends(requi
 
 @app.put('/api/movies/{movie_id}/rating')
 def rate(movie_id:int,payload:ScoreInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
+    lock_owner(db, user)
     must_movie(db,movie_id)
+    ensure_watched(db, user.id, movie_id)
     r=db.scalar(select(Rating).where(Rating.user_id==user.id,Rating.movie_id==movie_id))
     if r:r.score=payload.score
     else:db.add(Rating(user_id=user.id,movie_id=movie_id,score=payload.score))

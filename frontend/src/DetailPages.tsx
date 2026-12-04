@@ -21,13 +21,14 @@ export function MoviePage({id,request,navigate,back,user,saved,watchState,onSign
   const metadata=useResource<MovieMetadata>(request,`/movies/${id}/metadata`);
   const [busy,setBusy]=useState(false);
   const [score,setScore]=useState('');
+  const [membershipRevision,setMembershipRevision]=useState(0);
   const [watchBusy,setWatchBusy]=useState(false);
   const title=movie.result.status==='ready'?movie.result.data.title:null;
   useEffect(()=>{if(title)document.title=`${title} — CineAtlas`},[title]);
   if(movie.result.status==='loading')return <DetailLoading back={back}/>;
   if(movie.result.status==='error')return <PageMessage title={movie.result.notFound?'Film not found':'Could not load this film'} description={movie.result.message} back={back} retry={movie.result.notFound?undefined:movie.retry}/>;
   const m=movie.result.data;
-  async function rate(){if(!user){onSignIn();return}if(!score)return;setBusy(true);try{const updated:Movie=await request(`/movies/${id}/rating`,{method:'PUT',body:JSON.stringify({score:Number(score)})});movie.replace(updated);onRating(updated);setScore('');notify('Your rating was saved')}catch(e){notify((e as Error).message)}finally{setBusy(false)}}
+  async function rate(){if(!user){onSignIn();return}if(!score)return;setBusy(true);try{const updated:Movie=await request(`/movies/${id}/rating`,{method:'PUT',body:JSON.stringify({score:Number(score)})});movie.replace(updated);onRating(updated);setScore('');setMembershipRevision(v=>v+1);notify('Rating saved and film marked as watched')}catch(e){notify((e as Error).message)}finally{setBusy(false)}}
   return <article className="movie-page main-content">
     <Back back={back}/>
     <section className="movie-feature" aria-labelledby="film-heading"><div className="feature-poster"><Poster title={m.title} src={m.poster_url} id={m.id} eager/></div><div className="feature-content">
@@ -36,7 +37,7 @@ export function MoviePage({id,request,navigate,back,user,saved,watchState,onSign
       <div className="feature-rating"><Star size={24} fill="currentColor"/><strong>{m.average_rating??'Unrated'}{m.average_rating!==null&&<small> / 10</small>}</strong><span>{m.rating_count} {m.rating_count===1?'community rating':'community ratings'}</span></div>
       <h2 className="synopsis-heading">Synopsis</h2><p className="synopsis">{m.synopsis||'No synopsis is available yet.'}</p>
       <div className="feature-actions"><button className={saved?'secondary-button':'primary'} disabled={watchBusy||watchState==='loading'} aria-pressed={saved} onClick={async()=>{setWatchBusy(true);try{await onWatch(m)}finally{setWatchBusy(false)}}}><Bookmark size={18} fill={saved?'currentColor':'none'}/>{watchState==='loading'?'Loading watchlist…':watchState==='error'?'Retry watchlist':saved?'Saved to watchlist':'Add to watchlist'}</button><form className="rate-form" onSubmit={e=>{e.preventDefault();void rate()}}><label className="rating-select">Your rating<select value={score} onChange={e=>setScore(e.target.value)} required><option value="" disabled>1–10</option>{Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1} / 10</option>)}</select></label><button className="secondary-button" disabled={!score||busy}>{busy?'Saving…':'Rate film'}</button></form></div>
-    {user&&<MovieMembership key={id} id={id} request={request} navigate={navigate}/>}
+    {user&&<MovieMembership revision={membershipRevision} key={id} id={id} request={request} navigate={navigate}/>}
     </div></section>
     {metadata.result.status==='ready'?<MovieArchive data={metadata.result.data} navigate={navigate}/>:<MetadataStatus result={metadata.result} retry={metadata.retry}/>}
     <div className="detail-layout"><MovieCredits movieId={id} request={request} navigate={navigate}/><Reviews movieId={id} navigate={navigate} request={request} user={user} onSignIn={onSignIn} notify={notify}/></div>

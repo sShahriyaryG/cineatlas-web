@@ -1,5 +1,5 @@
-export const preferenceLabels={social:'Follows and friend requests',reactions:'Likes on my reviews and comments',comments:'Comments and replies',share_reviews:'Share new reviews with friends and followers',share_collections:'Share public collection updates with friends and followers'} as const;
-export type Preferences=Record<keyof typeof preferenceLabels,boolean>;
+export const preferenceLabels={social:'Follows and friend requests',reactions:'Likes on my reviews and comments',comments:'Comments and replies',share_reviews:'New reviews',share_collections:'Public collection updates'} as const;
+export type Preferences=Record<keyof typeof preferenceLabels,boolean> & {include_followers:boolean};
 export const notificationLabels={follow:'followed you.',friend_request:'sent you a friend request.',friend_accepted:'accepted your friend request.',review_like:'liked your review.',comment_like:'liked your comment.',review_comment:'commented on your review.',comment_reply:'replied to your comment.'} as const;
 export type Notification={id:number;kind:keyof typeof notificationLabels;actor:string;href:string;created_at:string;read:boolean};
 export type ActivityEvent={id:number;kind:'review'|'collection';actor:string;actor_id:number;title:string;href:string;spoiler:boolean;created_at:string};

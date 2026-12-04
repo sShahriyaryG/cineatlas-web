@@ -21,3 +21,4 @@ legacy/
 .DS_Store
 
 frontend/public/tmdb-logo.svg
+*.tsbuildinfo

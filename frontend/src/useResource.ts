@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import type {Api} from './catalogTypes';
 export type Result<T>={status:'loading'}|{status:'error';message:string;notFound:boolean}|{status:'ready';data:T};
 export function useResource<T>(request:Api,path:string|null,revision=0,delay=0,keepPrevious=false){
@@ -13,5 +13,6 @@ export function useResource<T>(request:Api,path:string|null,revision=0,delay=0,k
     const timer=delay?window.setTimeout(load,delay):undefined;if(timer===undefined)void load();
     return ()=>{active=false;window.clearTimeout(timer);controller.abort()};
   },[request,path,revision,attempt,delay]);
-  return {result,retry:()=>setAttempt(v=>v+1),replace:(data:T)=>setSnapshot({request,path,revision,attempt,result:{status:'ready',data}})};
+  const retry=useCallback(()=>setAttempt(v=>v+1),[]);
+  return {result,retry,replace:(data:T)=>setSnapshot({request,path,revision,attempt,result:{status:'ready',data}})};
 }

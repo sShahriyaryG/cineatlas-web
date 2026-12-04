@@ -1,6 +1,6 @@
 # Community interactions
 
-The fourth v0.7 development feature extends the existing movie reviews, library, blocking and moderation architecture. Application version remains 0.6.0 until release preparation.
+The fourth v0.7 development feature extends the existing movie reviews, library, blocking and moderation architecture.
 
 ## Behavior
 
