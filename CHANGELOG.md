@@ -2,6 +2,14 @@
 
 Notable CineAtlas development milestones are documented here. CineAtlas is a **development and portfolio project**, not a production deployment. Release entries summarize implemented functionality; they do not imply that every dataset is bundled or that future roadmap features are available.
 
+## v0.8.0 — Personalized Discovery and Catalog Sync
+
+- For You and the signed-in dashboard use watched history, ratings, favorite genres and followed cinema professionals. Each For You card shows a reason. Members can browse successive groups of eligible films.
+- Favorite genres are private, editable and preserved across sessions. Rated and watched films are excluded. Existing API clients can keep requesting the movie array.
+- The Wikidata CLI previews and applies catalog changes from a saved snapshot, records accepted field values, preserves manual changes, and reports identity conflicts. The original insert-only import and optional TMDB pipelines remain available.
+- Upgrade from Alembic revision `0015_activity_audience` to `0016_personalized_discovery`. Existing catalog and community data stay in place.
+- Added backend regression tests and expanded the PostgreSQL and Chromium journeys to cover discovery and sync.
+
 ## v0.7.0 — The Cinema Community
 
 - Member profiles, avatars and privacy settings, custom public/private collections, watched status, member follows, friendships, blocking and catalog-person follows.

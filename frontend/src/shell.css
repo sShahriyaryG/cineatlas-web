@@ -27,3 +27,10 @@
 .dashboard-watch-row .poster-placeholder,.rated-row .poster-placeholder{gap:2px;color:#ffffffa0;}
 .dashboard-watch-row .poster-placeholder svg,.rated-row .poster-placeholder svg{width:13px;height:13px;}
 .dashboard-watch-row .poster-placeholder>span,.rated-row .poster-placeholder>span{font-size:20px;color:inherit;}
+
+.genre-preferences { margin: 1.25rem 0; }
+.genre-preferences summary { cursor: pointer; font-weight: 600; }
+.genre-preferences fieldset { margin: 1rem 0; border: 1px solid var(--control-border); padding: 1rem; }
+.favorite-genre-options { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; }
+.favorite-genre-options label { display: inline-flex; gap: .4rem; align-items: center; cursor: pointer; }
+.pick-reason { color: var(--muted); line-height: 1.45; margin: .6rem 0 1rem; }

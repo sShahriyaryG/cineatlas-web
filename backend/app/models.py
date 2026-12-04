@@ -494,3 +494,16 @@ class ActivityEvent(Base):
     collection_id: Mapped[int | None] = mapped_column(ForeignKey('collections.id', ondelete='CASCADE'), nullable=True, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (CheckConstraint('(review_id IS NULL) <> (collection_id IS NULL)', name='valid_activity_subject'),)
+
+
+class FavoriteGenre(Base):
+    __tablename__ = 'favorite_genres'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    genre_id: Mapped[int] = mapped_column(ForeignKey('genres.id', ondelete='CASCADE'), primary_key=True)
+
+
+class WikidataSyncState(Base):
+    __tablename__ = 'wikidata_sync_state'
+    movie_id: Mapped[int] = mapped_column(ForeignKey('movies.id', ondelete='CASCADE'), primary_key=True)
+    runtime: Mapped[int | None] = mapped_column(Integer)
+    genre_keys: Mapped[str | None] = mapped_column(Text)

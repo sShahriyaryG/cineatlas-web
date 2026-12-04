@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/sShahriyaryG/cineatlas-web/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sShahriyaryG/cineatlas-web/actions/workflows/ci.yml)
 
-**v0.7.0 · The Cinema Community · Development / portfolio release**
+**v0.8.0 · Personalized Discovery and Catalog Sync · Development / portfolio release**
 
 CineAtlas is a full-stack movie discovery and catalog management platform evolved from an IMDb-style Python university project. It combines a relational movie catalog, reproducible data ingestion and enrichment, advanced search, a personal library and dashboard, user reviews, and role-based editorial workflows.
 
@@ -12,7 +12,7 @@ CineAtlas is a full-stack movie discovery and catalog management platform evolve
 - **Cinema catalog:** structured movie titles, aliases, release dates and status, production countries, original and spoken languages, age certifications, tags, soundtracks, quotations and trailers. Person records support biographies, aliases, dates, birthplace, independently sourced nationalities and filmographies. Metadata is optional where unavailable.
 - **Discovery directories:** browse films, people, genres, countries, languages and tags, with shareable category and record pages, linked cast/crew and responsive pagination.
 - **Unified search:** search movies and people together, with advanced movie filters for classifications, credited roles, release year, runtime and community ratings. Results and directory pages preserve navigable URLs.
-- **Personal library and reviews:** registration, 1–10 movie ratings, reviews with spoiler controls, review reports, a private watchlist, personal ratings and basic genre-based recommendations.
+- **Personal library and reviews:** registration, 1–10 movie ratings, reviews with spoiler controls, review reports, a private watchlist, personal ratings and personalized film suggestions with reasons.
 - **Editor Workspace:** create movie/person drafts, propose new records or metadata/credit corrections, track submission status and review personal contribution history. Existing synopsis proposals share the unified contribution timeline.
 - **Admin Studio:** directly create/edit/delete movies and people, reconcile genres/countries/languages/tags, manage member/editor roles and account restrictions, moderate review reports, review editorial contributions and inspect administrative audit history. Admins see Admin Studio as their management destination; editors see Editor Workspace.
 - **Social connections:** independent member follows, mutual friendships, followed catalog people, blocking and opt-in relationship lists. See [Social connections](docs/social-connections.md).
@@ -22,6 +22,7 @@ CineAtlas is a full-stack movie discovery and catalog management platform evolve
 - **Community profiles:** opt-in public profiles, display names, bios, safe avatar uploads and search-driven member discovery. See [Community profiles](docs/community-profiles.md).
 - **Account security:** revocable browser sessions in HttpOnly cookies, Remember me, active-session management, password changes, authentication rate limits, security event logging and bearer authentication for API clients.
 - **Data engineering:** Wikidata SPARQL/CSV import, optional TMDB enrichment for linked movies and people, source identity tracking, provenance, manual metadata override protection, dry runs and repeat-import safeguards.
+- **Personalized discovery and synchronization:** private favorite genres, recommendations from viewing history and followed people, and previewable Wikidata catalog updates. See [For You](docs/personalized-discovery.md) and [catalog sync](docs/catalog-sync.md).
 - **Quality:** backend and frontend regression tests, a TypeScript production build, PostgreSQL 17 Alembic migration/API smoke checks in GitHub Actions, and separate QA acceptance testing.
 
 ## Architecture
@@ -71,7 +72,7 @@ To stop the containers while retaining the database, run `docker compose stop` (
 Run these PowerShell commands from your usual checkout with its PostgreSQL service running. Use the same Compose project that holds your catalog. The timestamp gives each backup a separate filename. To pause application writes during the backup and upgrade, run `docker compose stop api web` first.
 
 ```powershell
-$dump = "cineatlas-before-community-refinement-$(Get-Date -Format 'yyyyMMdd-HHmmss').dump"
+$dump = "cineatlas-before-v0.8.0-$(Get-Date -Format 'yyyyMMdd-HHmmss').dump"
 New-Item -ItemType Directory -Force legacy -ErrorAction Stop | Out-Null
 docker compose exec -T db pg_dump -U cineatlas -d cineatlas -Fc -f "/tmp/$dump"
 if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL backup failed.' }
@@ -91,7 +92,7 @@ docker compose logs --tail=80 api
 docker compose exec -T api alembic current
 ```
 
-Keep backups outside Git. The API applies pending migrations on startup. The v0.6.0 release uses `0009_admin_audit`; the merged Activity and Notifications stage uses `0014_activity_notifications`, and v0.7.0 uses **`0015_activity_audience`**. Inspect the logs, run the tests below and confirm your real catalog is present. The new release expands the schema and features but does not bundle or overwrite your existing database. Perform destructive catalog and account tests only against a **separate QA volume**. Do not run `backend/ci/database_smoke.py` on a populated database.
+Keep backups outside Git. The API applies pending migrations on startup. The v0.6.0 release uses `0009_admin_audit`; the merged Activity and Notifications stage uses `0014_activity_notifications`, v0.7.0 uses `0015_activity_audience`, and v0.8.0 uses **`0016_personalized_discovery`**. Inspect the logs, run the tests below and confirm your real catalog is present. The new release expands the schema and features but does not bundle or overwrite your existing database. Perform destructive catalog and account tests only against a **separate QA volume**. Do not run `backend/ci/database_smoke.py` on a populated database.
 
 Security requirements for deployment beyond localhost are documented in [Session security](docs/session-security.md). The default Compose configuration uses development credentials, HTTP cookies and trusted localhost frontend origins; it is not a production deployment configuration.
 
@@ -156,7 +157,7 @@ docker compose exec web npm run build
 docker compose exec api alembic current
 ```
 
-The v0.7.0 release candidate passed 161 backend tests, 71 frontend logic tests in a full checkout, a TypeScript/Vite production build, a PostgreSQL 17 migration/API smoke test, and the Chromium community journey. Alembic head is **`0015_activity_audience`**. Inside the frontend-only Docker image, expect 70 passes and one skip. The skipped version check requires the backend and root README and runs in full-checkout CI.
+The v0.8.0 release candidate passed 169 backend tests, 71 frontend logic tests in a full checkout, a TypeScript/Vite production build, a PostgreSQL 17 migration/API smoke test, and the Chromium community journey. Alembic head is **`0016_personalized_discovery`**. Inside the frontend-only Docker image, expect 70 passes and one skip. The skipped version check requires the backend and root README and runs in full-checkout CI.
 
 GitHub Actions runs a Chromium community journey alongside backend tests (isolated SQLite), frontend tests/build, and PostgreSQL migration/API smoke checks against a disposable service database. The PostgreSQL smoke check covers migration/schema consistency, legacy genre backfill, catalog search, person filmographies, authentication/session revocation, private ratings and watchlists, as well as v0.6 metadata, contributions and administration. Tests do not need live provider access or private API credentials. Never point the smoke script at your normal application database. See [Continuous integration](docs/continuous-integration.md).
 
@@ -238,7 +239,7 @@ CineAtlas is a development/portfolio project, not a production-ready service or 
 
 - Search uses SQL keyword/substring matching, not a dedicated full-text or fuzzy-search index. Larger catalogs may need indexing and query-performance work.
 - Person profiles and filmographies reflect available catalog data. Enrichment is an optional explicit CLI operation; automated refresh schedules, guaranteed complete biographies and universal identity resolution are not implemented.
-- Recommendations are genre-based, not an AI or machine-learning recommender.
+- Recommendations use private preferences, followed people, ratings and viewing history. Ranking currently runs over the local catalog on demand.
 - Sessions are persistent and revocable, with server-side expiry (24 hours or 30 days with Remember me). Password recovery, email verification, two-factor authentication, security-event retention and comprehensive production security hardening remain future work. Public deployment requires HTTPS, secure cookies, explicit trusted origins and tested reverse-proxy configuration.
 - Navigation context is in memory and scroll restoration is best-effort. Theme preferences are browser-local, not synchronized across devices.
 - The Library contains watchlist, watched status, personal ratings, personal reviews and custom public/private collections. Profiles and collections are private by default. Member following, friendships and blocking are implemented; review reactions and threaded comments are implemented; opt-in activity feeds and database-backed in-app notifications are implemented; push delivery, retention and large-scale notification optimization remain future work. Admin audit is not an undo mechanism or tamper-proof record.
@@ -255,4 +256,4 @@ CineAtlas is a development/portfolio project, not a production-ready service or 
 | v0.9.0 | Production readiness, security, performance and accessibility |
 | v1.0.0 | Complete movie-platform release |
 
-v0.7.0 includes Community Profiles, Personal Collections, Social Connections, Community Interactions, Activity and Notifications, and Community Refinement. Next is v0.8.0 with personalized recommendations and catalog synchronization. TV series are outside the v1.0 movie-platform scope; hosting and catalog expansion targets remain undecided.
+v0.7.0 includes Community Profiles, Personal Collections, Social Connections, Community Interactions, Activity and Notifications, and Community Refinement. v0.8.0 adds personalized recommendations and Wikidata snapshot synchronization. Next is v0.9.0, covering production readiness, security, performance and accessibility. TV series are outside the v1.0 movie-platform scope; hosting and catalog expansion targets remain undecided.

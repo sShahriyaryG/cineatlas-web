@@ -13,6 +13,8 @@ from urllib.request import Request, urlopen
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import SessionLocal
+from app.catalog_lock import lock_catalog
+from app.catalog_sync import sync_snapshot
 from app.ingestion import ingest
 
 ENDPOINT = 'https://query.wikidata.org/sparql'
@@ -61,14 +63,25 @@ def main(argv=None) -> int:
     load.add_argument('csv', type=Path)
     load.add_argument('--dry-run', action='store_true', help='Preview counts without writes')
     load.add_argument('--strict', action='store_true', help='Abort if any row is invalid')
+    sync = sub.add_parser('sync', help='Reconcile a Wikidata CSV with the catalog')
+    sync.add_argument('csv', type=Path)
+    modes = sync.add_mutually_exclusive_group()
+    modes.add_argument('--apply', action='store_true', help='Commit the entire validated batch')
+    modes.add_argument('--dry-run', action='store_true', help='Preview changes (default)')
     args = parser.parse_args(argv)
     try:
         if args.command == 'fetch':
             fetch(args.output, args.contact)
         else:
             with args.csv.open(encoding='utf-8-sig', newline='') as stream, SessionLocal() as db:
-                report = ingest(db, stream, dry_run=args.dry_run, strict=args.strict)
-                if args.dry_run:
+                if args.command == 'sync':
+                    report = sync_snapshot(db, stream, apply=args.apply)
+                    preview = not args.apply
+                else:
+                    lock_catalog(db)
+                    report = ingest(db, stream, dry_run=args.dry_run, strict=args.strict)
+                    preview = args.dry_run
+                if preview:
                     db.rollback()
                 else:
                     db.commit()

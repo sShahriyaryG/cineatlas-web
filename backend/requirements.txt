@@ -8,3 +8,4 @@ alembic>=1.13,<2
 pytest>=8,<10
 httpx>=0.27,<1
 Pillow>=12,<13
+opentelemetry-api>=1.44,<1.46

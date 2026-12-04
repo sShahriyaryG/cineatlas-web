@@ -101,6 +101,23 @@ def exercise(origin, password, film_id, author_headers, follower_headers):
         page.get_by_role('link', name='Activity feed').click()
         expect(page.get_by_text('No shared activity yet.',exact=False)).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        page.get_by_role('navigation', name='Main navigation').get_by_role('link', name='For You', exact=True).click()
+        page.get_by_text('Favorite genres', exact=True).click()
+        page.get_by_label('Mystery', exact=True).check()
+        with page.expect_response(lambda r:r.url.endswith('/favorite-genres') and r.request.method=='PUT' and r.status==200):
+            page.get_by_role('button', name='Save favorite genres').click()
+        expect(page.get_by_text('Mystery is one of your favorite genres.',exact=True)).to_be_visible()
+        cards = page.locator('.recommendation-grid .movie-title')
+        expect(cards.first).to_have_text('Discovery 0')
+        first_group = set(cards.all_text_contents())
+        page.get_by_role('button', name='Show another selection').click()
+        expect(page.get_by_text('Selection 2 of 2')).to_be_visible()
+        assert first_group.isdisjoint(cards.all_text_contents())
+        page.reload()
+        page.get_by_text('Favorite genres',exact=True).click()
+        expect(page.get_by_label('Mystery',exact=True)).to_be_checked()
+        expect(page.locator('.recommendation-grid .movie-title').first).to_have_text('Discovery 0')
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         assert not page_errors, page_errors
         browser.close()
 
@@ -132,6 +149,11 @@ def run():
             db.add(film)
             db.flush()
             film_id = film.id
+            from io import StringIO
+            from app.catalog_sync import sync_snapshot
+            snapshot = 'film,title,year,genres,runtime\n' + ''.join(
+                f"Q{100+i},Discovery {i},2005,{'Mystery' if i == 0 else 'Comedy'},90\n" for i in range(10))
+            assert sync_snapshot(db, StringIO(snapshot), apply=True).inserted == 10
         config = uvicorn.Config(app,log_level='error')
         server = uvicorn.Server(config)
         thread = threading.Thread(target=server.run,kwargs={'sockets':[sock]},daemon=True)
@@ -154,7 +176,7 @@ def run():
                 follower_headers=members[1][1]
                 client.post(f'me/social/members/{author_id}',headers=follower_headers,json={'action':'follow'}).raise_for_status()
             exercise(origin,password,film_id,members[0][1],follower_headers)
-            print('PASS: Chromium community journey, rating, audience, keyboard spoilers, unread count, Back and account switch.')
+            print('PASS: Chromium community journey, rating, audience, keyboard spoilers, unread count, Back, account switch, favorite genres and recommendation selections.')
         finally:
             server.should_exit=True
             thread.join(10)

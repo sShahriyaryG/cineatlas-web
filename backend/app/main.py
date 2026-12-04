@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from collections import Counter
+from .recommendations import router as recommendations_router
 from datetime import datetime
 from typing import Annotated, Literal
 from fastapi import FastAPI, Depends, HTTPException, Query, Response, Request
@@ -20,7 +20,7 @@ from .social import router as social_router
 from .social_access import visible_to
 from .activity import router as activity_router, emit_review
 from .interactions import router as interactions_router, review_out, review_access, cleanup_reviews, mutation, ReviewEdit
-from .models import WatchedFilm, CollectionFilm
+from .models import WatchedFilm, CollectionFilm, WikidataSyncState
 from .audit import log_action
 from .metadata import (MovieMetadataPatch, PersonMetadataPatch, CreditRole, movie_summary,
     movie_metadata_out, person_metadata_out, apply_movie_metadata, apply_person_metadata,
@@ -36,9 +36,10 @@ from .security import (hash_password, verify_password, current_user, require_rol
 async def lifespan(app):
     Base.metadata.create_all(bind=engine) # development convenience; deploy with migrations
     yield
-app=FastAPI(title='CineAtlas API',version='0.7.0',lifespan=lifespan)
+app=FastAPI(title='CineAtlas API',version='0.8.0',lifespan=lifespan)
 app.include_router(contributions_router)
 app.include_router(admin_router)
+app.include_router(recommendations_router)
 app.include_router(profiles_router)
 app.include_router(collections_router)
 app.include_router(social_router)
@@ -268,7 +269,7 @@ def delete_movie(movie_id:int,db:Session=Depends(get_db),user:User=Depends(requi
     comment_history=cleanup_reviews(db,review_ids,archive=True)
     if comment_history:log_action(db,user,'catalog.movie.delete_comment_reports','movie',movie_id,m.title,{'comment_reports':comment_history})
     db.query(Report).filter(Report.review_id.in_(review_ids)).delete(synchronize_session=False)
-    for model in [Rating,Review,Watchlist,WatchedFilm,CollectionFilm,EditSuggestion,MovieSource,MovieEnrichmentField]:db.query(model).filter(model.movie_id==movie_id).delete(synchronize_session=False)
+    for model in [Rating,Review,Watchlist,WatchedFilm,CollectionFilm,WikidataSyncState,EditSuggestion,MovieSource,MovieEnrichmentField]:db.query(model).filter(model.movie_id==movie_id).delete(synchronize_session=False)
     # Language/country associations have ORM delete-orphan cascades. Explicitly
     # remove the remaining extension rows even in SQLite without FK enforcement.
     for model in MOVIE_EXTENSION_MODELS[2:]: db.query(model).filter(model.movie_id==movie_id).delete(synchronize_session=False)
@@ -332,18 +333,6 @@ def my_ratings(user:User=Depends(current_user),db:Session=Depends(get_db)):
         .join(summaries,summaries.c.movie_id==Movie.id)
         .where(Rating.user_id==user.id).order_by(Movie.title.asc(),Movie.id.asc())).all()
     return [{**movie_out(db,m,(average,count)), 'my_score':score} for m,score,average,count in rows]
-
-@app.get('/api/me/recommendations')
-def recommendations(user:User=Depends(current_user),db:Session=Depends(get_db)):
-    ratings=db.execute(select(Rating,Movie).join(Movie,Movie.id==Rating.movie_id).where(Rating.user_id==user.id)).all()
-    weights=Counter()
-    for r,m in ratings:
-        if r.score>=7:
-            for g in m.genre_entries:weights[g.id]+=r.score-5
-    seen={r.movie_id for r,m in ratings}
-    movies=db.scalars(select(Movie)).all()
-    ranked=sorted((m for m in movies if m.id not in seen),key=lambda m:sum(weights[g.id] for g in m.genre_entries),reverse=True)
-    return [movie_out(db,m) for m in ranked[:8]]
 
 @app.post('/api/movies/{movie_id}/suggestions',status_code=201)
 def suggest(movie_id:int,payload:SuggestionInput,user:User=Depends(require_role('editor','admin')),db:Session=Depends(get_db)):
