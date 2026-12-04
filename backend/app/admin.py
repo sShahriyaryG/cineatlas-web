@@ -19,6 +19,8 @@ from .models import (User, Movie, Person, Genre, Country, Language, Tag, MovieGe
     MovieSource, MovieEnrichmentField, MovieMetadata, MovieAlternativeTitle, MovieSoundtrack,
     MovieQuote, MovieMetadataOverride, Contribution, AdminAudit)
 from .catalog_lock import lock_catalog
+from .social_access import clear_user
+from .models import PersonFollow
 from .catalog import set_movie_genres
 from .metadata import label as validate_label
 from .contributions import Changes, Entity, snapshot, normalize, difference, dump, apply, friendly_validation
@@ -147,7 +149,7 @@ def remove_catalog(entity:Entity,identity:int,confirmation:str=Query(...),user:U
     if entity=='movie':extra=delete_movie_data(db,identity)
     else:
         extra={}
-        for child in (MovieCredit,PersonSource,PersonEnrichmentField,PersonMetadata,PersonAlternativeName,PersonNationality,PersonMetadataOverride):
+        for child in (MovieCredit,PersonSource,PersonEnrichmentField,PersonMetadata,PersonAlternativeName,PersonNationality,PersonMetadataOverride,PersonFollow):
             db.execute(delete(child).where(child.person_id==identity))
         db.delete(record);db.flush()
     log_action(db,user,'catalog.delete',entity,identity,label,{'deleted_snapshot':old,**extra})
@@ -260,6 +262,7 @@ def members(q:str='',status:Literal['all','active','suspended']='all',page:int=Q
 
 @router.patch('/members/{identity}/state')
 def member_state(identity:int,payload:MemberState,user:User=ADMIN,db:Session=Depends(get_db)):
+    lock_catalog(db)
     target=db.get(User,identity)
     if not target:raise HTTPException(404,'Account not found')
     if target.role=='admin' or target.id==user.id:raise HTTPException(403,'Administrator accounts cannot be managed here')
@@ -273,6 +276,7 @@ def member_state(identity:int,payload:MemberState,user:User=ADMIN,db:Session=Dep
 @router.delete('/members/{identity}',status_code=204)
 def remove_member(identity:int,confirmation:str=Query(...),user:User=ADMIN,db:Session=Depends(get_db)):
     if confirmation!='DELETE':raise HTTPException(422,'Type DELETE to confirm permanent removal')
+    lock_catalog(db)
     target=db.get(User,identity)
     if not target:raise HTTPException(404,'Account not found')
     if target.role=='admin' or target.id==user.id:raise HTTPException(403,'Administrator accounts cannot be removed here')
@@ -288,6 +292,7 @@ def remove_member(identity:int,confirmation:str=Query(...),user:User=ADMIN,db:Se
         db.execute(delete(model).where(model.user_id==identity))
     # All reports concerning this person's reviews must remain reviewable; refuse removal.
     # (query above already handles reports authored by the member)
+    clear_user(db,identity)
     db.delete(target)
     log_action(db,user,'member.delete','user',identity,target.username)
     try:db.commit()

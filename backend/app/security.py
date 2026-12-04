@@ -140,3 +140,11 @@ def revoke_all(db, user_id, except_id=None):
     stmt = update(AuthSession).where(AuthSession.user_id==user_id, AuthSession.revoked_at.is_(None))
     if except_id: stmt = stmt.where(AuthSession.id!=except_id)
     db.execute(stmt.values(revoked_at=now()))
+
+
+def optional_user(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)):
+    # Guests deliberately omit the session marker. Invalid explicit credentials
+    # must not silently fall back to unrestricted guest access.
+    if credentials is None and not request.headers.get('x-session-id') and not request.headers.get('authorization'):
+        return None
+    return authenticate(request, credentials, db)[1]

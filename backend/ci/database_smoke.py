@@ -50,13 +50,25 @@ def main():
     command.upgrade(config, '0010_community_profiles')
     with engine.begin() as conn:
         conn.execute(text('INSERT INTO watchlist (user_id,movie_id) VALUES (:user,:film)'), {'user':legacy_user_id,'film':movie_id})
-    command.upgrade(config, 'head')
+    command.upgrade(config, '0011_personal_collections')
     with engine.connect() as conn:
         assert conn.execute(text('SELECT COUNT(*) FROM watchlist WHERE user_id=:user AND movie_id=:film'), {'user':legacy_user_id,'film':movie_id}).scalar_one() == 1
         assert conn.execute(text('SELECT COUNT(*) FROM watched_films')).scalar_one() == 0
         assert conn.execute(text('SELECT COUNT(*) FROM collections')).scalar_one() == 0
         old = conn.execute(text('SELECT display_name, profile_public, avatar, bio FROM users WHERE id=:id'), {'id':legacy_user_id}).one()
         assert tuple(old) == ('', False, None, 'Existing private biography')
+    # Preserve pre-social library records and profile visibility across 0012.
+    with engine.begin() as conn:
+        legacy_collection = conn.execute(text("INSERT INTO collections (user_id,title,description,is_public,created_at) VALUES (:user,'Legacy collection','Keep me',false,CURRENT_TIMESTAMP) RETURNING id"), {'user':legacy_user_id}).scalar_one()
+        conn.execute(text('INSERT INTO collection_films (collection_id,movie_id,position,added_at) VALUES (:cid,:film,0,CURRENT_TIMESTAMP)'), {'cid':legacy_collection,'film':movie_id})
+        conn.execute(text('INSERT INTO watched_films (user_id,movie_id,added_at) VALUES (:user,:film,CURRENT_TIMESTAMP)'), {'user':legacy_user_id,'film':movie_id})
+    command.upgrade(config, 'head')
+    with engine.connect() as conn:
+        assert tuple(conn.execute(text('SELECT profile_public,allow_friend_requests,relationships_public FROM users WHERE id=:id'), {'id':legacy_user_id}).one()) == (False,True,False)
+        assert conn.execute(text('SELECT COUNT(*) FROM collection_films WHERE collection_id=:cid AND movie_id=:film'), {'cid':legacy_collection,'film':movie_id}).scalar_one()==1
+        assert conn.execute(text('SELECT COUNT(*) FROM watched_films WHERE user_id=:user AND movie_id=:film'), {'user':legacy_user_id,'film':movie_id}).scalar_one()==1
+        for table in ('user_follows','friendships','person_follows','user_blocks'):
+            assert conn.execute(text('SELECT COUNT(*) FROM '+table)).scalar_one()==0
     command.upgrade(config, 'head')  # A repeated upgrade is a no-op.
 
     # Inspect before starting FastAPI: its development lifespan calls create_all.
@@ -130,6 +142,32 @@ def main():
         assert checked_json(client.get('/api/me/watchlist', headers=headers))[0]['id'] == movie_id
         checked_json(client.patch('/api/me/profile', headers=headers, json={'display_name':'CI Profile','bio':'Community smoke','profile_public':True}))
         print('PASS: watched and collection independence, public privacy, deletion and watchlist preservation.', flush=True)
+        peer = checked_json(client.post('/api/auth/register',json={'username':'ci_social_peer','email':'ci-social-peer@example.org','password':'synthetic-social-password-123'}),201)
+        peer_headers={'Authorization':'Bearer '+peer['token']}; peer_id=peer['user']['id']; owner_id=result['user']['id']
+        checked_json(client.patch('/api/me/profile',headers=peer_headers,json={'display_name':'Social peer','bio':'','profile_public':True}))
+        target=f'/api/me/social/members/{peer_id}'; reverse=f'/api/me/social/members/{owner_id}'
+        for action in ('follow','follow','request'):
+            checked_json(client.post(target,headers=headers,json={'action':action}))
+        assert client.post(target,headers=headers,json={'action':'accept'}).status_code==409
+        checked_json(client.post(reverse,headers=peer_headers,json={'action':'accept'}))
+        assert checked_json(client.get('/api/me/social/lists/friends',headers=headers))['items'][0]['id']==peer_id
+        assert checked_json(client.get('/api/me/social/lists/following',headers=headers))['total']==1
+        assert checked_json(client.get(f'/api/community/members/{peer_id}/social'))['counts'] is None
+        checked_json(client.patch('/api/me/social/preferences',headers=peer_headers,json={'allow_friend_requests':True,'relationships_public':True}))
+        assert checked_json(client.get(f'/api/community/members/{peer_id}/social'))['counts']['followers']==0
+        checked_json(client.patch('/api/me/social/preferences',headers=headers,json={'allow_friend_requests':True,'relationships_public':True}))
+        assert checked_json(client.get(f'/api/community/members/{peer_id}/social'))['counts']['followers']==1
+        checked_json(client.put(f'/api/me/social/people/{person_id}',headers=headers))
+        assert checked_json(client.get('/api/me/social/lists/people',headers=headers))['items'][0]['id']==person_id
+        checked_json(client.post(target,headers=headers,json={'action':'block'}))
+        assert client.get(f'/api/community/members/{peer_id}',headers=headers).status_code==404
+        assert client.get(f'/api/community/members/{owner_id}',headers=peer_headers).status_code==404
+        assert checked_json(client.get('/api/me/social/lists/friends',headers=headers))['total']==0
+        assert checked_json(client.get('/api/me/social/lists/following',headers=headers))['total']==0
+        assert client.post(reverse,headers=peer_headers,json={'action':'follow'}).status_code==404
+        checked_json(client.post(target,headers=headers,json={'action':'unblock'}))
+        assert checked_json(client.get('/api/me/social/lists/friends',headers=headers))['total']==0
+        print('PASS: social relationship lifecycle, privacy, block cleanup and catalog-person following.',flush=True)
         sessions = checked_json(client.get('/api/auth/sessions', headers=headers))
         assert len(sessions) == 1 and sessions[0]['current'] is True
         # First verify the normal member cannot directly alter catalog metadata.

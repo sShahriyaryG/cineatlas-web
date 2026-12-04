@@ -16,6 +16,8 @@ from .contributions import router as contributions_router
 from .admin import router as admin_router
 from .profiles import router as profiles_router
 from .collections import router as collections_router
+from .social import router as social_router
+from .social_access import visible_to
 from .models import WatchedFilm, CollectionFilm
 from .audit import log_action
 from .metadata import (MovieMetadataPatch, PersonMetadataPatch, CreditRole, movie_summary,
@@ -24,7 +26,7 @@ from .metadata import (MovieMetadataPatch, PersonMetadataPatch, CreditRole, movi
 from .directory import Category, people_page, classification_page, filter_options, CLASSIFICATIONS, movie_classifications
 from .models import PersonMetadata, MovieCertification, Country
 from .search import catalog_page, SearchMode, SortMode, GenreMode
-from .security import (hash_password, verify_password, current_user, require_role, authenticate,
+from .security import (hash_password, verify_password, current_user, require_role, authenticate, optional_user,
     issue_session, transport_for, quota, event, active_sessions, revoke_all, now, aware,
     WEB_ORIGINS, _DUMMY_HASH)
 
@@ -37,6 +39,7 @@ app.include_router(contributions_router)
 app.include_router(admin_router)
 app.include_router(profiles_router)
 app.include_router(collections_router)
+app.include_router(social_router)
 app.add_middleware(CORSMiddleware,allow_origins=list(WEB_ORIGINS),allow_credentials=True,allow_methods=['GET','POST','PUT','DELETE','PATCH'],allow_headers=['Authorization','Content-Type','X-Auth-Transport','X-Session-ID'])
 
 @app.middleware('http')
@@ -276,9 +279,9 @@ def rate(movie_id:int,payload:ScoreInput,user:User=Depends(current_user),db:Sess
     else:db.add(Rating(user_id=user.id,movie_id=movie_id,score=payload.score))
     db.commit();return movie_out(db,must_movie(db,movie_id))
 @app.get('/api/movies/{movie_id}/reviews')
-def reviews(movie_id:int,db:Session=Depends(get_db)):
+def reviews(movie_id:int,viewer:User|None=Depends(optional_user),db:Session=Depends(get_db)):
     must_movie(db,movie_id)
-    items=db.scalars(select(Review).options(selectinload(Review.user)).where(Review.movie_id==movie_id,Review.hidden==False).order_by(Review.created_at.desc())).all()
+    items=db.scalars(visible_to(select(Review).options(selectinload(Review.user)).where(Review.movie_id==movie_id,Review.hidden==False),Review.user_id,viewer).order_by(Review.created_at.desc())).all()
     return [{'id':r.id,'username':r.user.username,'profile_id':r.user_id if r.user.is_active and r.user.profile_public else None,'title':r.title,'body':r.body,'spoiler':r.spoiler,'created_at':r.created_at.isoformat()} for r in items]
 @app.post('/api/movies/{movie_id}/reviews',status_code=201)
 def write_review(movie_id:int,payload:ReviewInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
