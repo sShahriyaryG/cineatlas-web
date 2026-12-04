@@ -33,7 +33,7 @@ def post_review(client,h):
 def test_notification_ownership_and_read_lifecycle(client):
     a,aid,b,bid=pair(client)
     for path in (PREF,NOTIF,NOTIF+'/count',FEED): assert client.get(path).status_code==401
-    assert client.get(PREF,headers=a).json()==dict(social=True,reactions=True,comments=True,share_reviews=False,share_collections=False)
+    assert client.get(PREF,headers=a).json()==dict(social=True,reactions=True,comments=True,share_reviews=False,share_collections=False,include_followers=False)
     assert act(client,a,bid,'follow').status_code==200
     assert act(client,a,bid,'follow').status_code==200
     row=items(client,b)[0];identity=row['id'];assert row['kind']=='follow' and row['actor']=='social_alice'
@@ -126,11 +126,18 @@ def test_activity_opt_in_and_current_relationship_visibility(client):
     post_review(client,a);assert items(client,b,FEED)==[]
     prefs(client,a,share_reviews=True,share_collections=True)
     post_review(client,a)
+    assert items(client,b,FEED)==[]
+    prefs(client,a,include_followers=True)
+    legacy_payload = prefs(client,a)
+    del legacy_payload['include_followers']
+    assert client.patch(PREF,headers=a,json=legacy_payload).json()['include_followers'] is True
     assert len(items(client,b,FEED))==1 and items(client,b,FEED)[0]['spoiler'] is True
     assert items(client,c,FEED)==[] and items(client,a,FEED)==[]
     response=client.get(FEED,headers=b);assert 'Secret review title' not in response.text and 'Secret spoiler body' not in response.text
     assert settings(client,a,False).status_code==200;assert items(client,b,FEED)==[]
     assert settings(client,a,True).status_code==200;assert len(items(client,b,FEED))==1
+    prefs(client,a,include_followers=False)
+    assert client.get(FEED,headers=b).json()['total']==0
     assert act(client,b,aid,'unfollow').status_code==200;assert items(client,b,FEED)==[]
     assert act(client,a,bid,'request').status_code==200;assert act(client,b,aid,'accept').status_code==200
     assert len(items(client,b,FEED))==1
@@ -146,6 +153,8 @@ def test_collection_activity_coalesces_and_respects_privacy(client):
     cid=result.json()['id'];path=f'/api/me/collections/{cid}'
     assert items(client,b,FEED)==[]
     payload['is_public']=True;assert client.patch(path,headers=a,json=payload).status_code==200
+    assert items(client,b,FEED)==[]
+    prefs(client,a,include_followers=True)
     assert items(client,b,FEED)[0]['href']==f'/collections/{cid}'
     for i in (1,1,2):assert client.put(f'{path}/films/{i}',headers=a).status_code==200
     assert len(items(client,b,FEED))==1
@@ -199,3 +208,33 @@ def test_hidden_comment_and_direct_block_remove_notifications(client):
     assert count(client,a)==0
     assert act(client,a,bid,'unblock').status_code==200
     assert count(client,a)==0
+
+
+def test_feed_audience_is_checked_per_author_before_pagination(client):
+    seed()
+    author, author_id, viewer, viewer_id = pair(client)
+    other, other_id = member(client, 'activity_other_author')
+    assert settings(client, other).status_code == 200
+
+    for identity in (author_id, other_id):
+        assert act(client, viewer, identity, 'follow').status_code == 200
+    prefs(client, other, share_reviews=True, include_followers=True)
+    prefs(client, author, share_reviews=True)
+    post_review(client, other)
+    post_review(client, author)
+    assert act(client, viewer, author_id, 'request').status_code == 200
+
+    def page(number):
+        response = client.get(FEED, headers=viewer, params={'size': 1, 'page': number})
+        assert response.status_code == 200
+        data = response.json()
+        return data['total'], [event['actor_id'] for event in data['items']]
+
+    assert page(1) == (1, [other_id])
+    assert page(2) == (1, [])
+    assert act(client, author, viewer_id, 'accept').status_code == 200
+    assert page(1) == (2, [author_id])
+    assert page(2) == (2, [other_id])
+    assert act(client, viewer, author_id, 'remove').status_code == 200
+    assert page(1) == (1, [other_id])
+    assert page(2) == (1, [])

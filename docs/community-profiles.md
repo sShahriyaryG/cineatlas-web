@@ -1,6 +1,6 @@
 # Community Profiles
 
-First feature of v0.7.0 — The Cinema Community. The application version remains 0.6.0 until release preparation.
+First feature of v0.7.0 — The Cinema Community.
 
 ## Identity and privacy
 
@@ -27,4 +27,4 @@ Pillow decodes actual file bytes rather than trusting filenames or MIME declarat
 
 `0010_community_profiles` adds `display_name`, `profile_public` (false by default), and nullable `avatar` columns to `users`. It preserves existing bio and account data. Revision 0001 now pins the original users table rather than deriving it from the evolving ORM model, so clean installations do not acquire the new columns before 0010. This does not re-run the already-applied revision on existing databases. Downgrading 0010 discards the new profile fields; do not downgrade as a substitute for a backup.
 
-The profile tests cover privacy, input limits, owner-only settings, search pagination, suspension, safe image normalization, malformed and oversized upload rejection, review links and session-origin enforcement. The migration smoke check verifies a pre-0010 user. Browser acceptance and PostgreSQL CI remain required. Full abuse-rate limiting, profile content reporting/blocking, friendship visibility, custom collections, and activity feeds are later work. The directory deliberately omits avatars in search results to keep paginated responses small. A profile is a personal identity page, not yet a social activity page.
+The profile tests cover privacy, input limits, owner-only settings, search pagination, suspension, safe image normalization, malformed and oversized upload rejection, review links and session-origin enforcement. The migration smoke check verifies a pre-0010 user. The browser journey covers member search, navigation and account changes. Blocking, collections and the activity feed are documented in the corresponding community guides. Profile-content reporting and broader abuse controls remain future work. Search results omit avatars to keep directory responses small.

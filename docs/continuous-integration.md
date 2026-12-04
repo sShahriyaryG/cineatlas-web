@@ -9,12 +9,13 @@ CineAtlas uses `.github/workflows/ci.yml` to check changes on GitHub-hosted Linu
 | Backend tests                            | Python 3.12, isolated SQLite | Run all pytest regression tests, including mocked ingestion and enrichment requests.                |
 | Frontend tests and build                 | Node.js 22                   | Run the Node logic tests, TypeScript compilation, and Vite production build.                        |
 | PostgreSQL migrations and API smoke test | Python 3.12, PostgreSQL 17   | Run the real migration chain on a fresh service database; check schema, backfill, and API behavior. |
+| Community browser journey | Chromium, Python 3.12, Node.js 22 | Exercise the built frontend, API and migrated SQLite database together. |
 
 The pytest fixture explicitly selects SQLite. The PostgreSQL job therefore uses the separate `backend/ci/database_smoke.py` module instead of assuming pytest will use the service database.
 
 ## Database check
 
-The smoke script requires an explicit `DATABASE_URL` and refuses a non-empty database. CI additionally passes `--require-postgresql` to reject SQLite. It migrates an empty database to revision `0002_movie_sources`, inserts one synthetic legacy film, upgrades to the current head, and repeats the upgrade. Before starting the API, it checks table columns, the Alembic revision and `alembic check` for model/schema drift. It then exercises normalized genres, title versus synopsis matching, director search, filmography, registration, ratings, rating filtering, and watchlist behavior, plus structured metadata, editor contributions, direct catalog administration, classification merging, permissions and audit history using FastAPI TestClient. The v0.6.0 release head is `0009_admin_audit`. Community Profiles development upgrades from that revision with a synthetic existing user, verifies private-by-default migration and preservation of the bio, and tests public discovery and owner-only profile settings. Personal Collections development upgrades from `0010_community_profiles` to `0011_personal_collections`, preserving a synthetic legacy watchlist row, and exercises watched status, duplicate-free collection membership, public access, profile privacy and deletion. Social Connections development upgrades from `0011_personal_collections` to `0012_social_connections`, preserves a synthetic watched film and collection membership, checks default relationship preferences, and exercises follows, friendship authorization, opt-in public counts, blocking and person following. Community Interactions development upgrades from `0012_social_connections` to `0013_community_interactions`, preserves a synthetic legacy review and report, and verifies reactions, reply placeholders, blocking and cleanup on the migrated schema. Activity and Notifications upgrades from `0013_community_interactions` to `0014_activity_notifications`, preserves a synthetic legacy comment, checks empty event tables and default preferences, and exercises notifications, deduplication, read-all, shared review activity, blocking and cleanup on the migrated schema. The development head is `0014_activity_notifications`.
+The smoke script requires an explicit `DATABASE_URL` and refuses a non-empty database. CI additionally passes `--require-postgresql` to reject SQLite. It migrates an empty database to revision `0002_movie_sources`, inserts one synthetic legacy film, upgrades to the current head, and repeats the upgrade. Before starting the API, it checks table columns, the Alembic revision and `alembic check` for model/schema drift. It then exercises normalized genres, title versus synopsis matching, director search, filmography, registration, ratings, rating filtering, and watchlist behavior, plus structured metadata, editor contributions, direct catalog administration, classification merging, permissions and audit history using FastAPI TestClient. The v0.6.0 release head is `0009_admin_audit`. Community Profiles development upgrades from that revision with a synthetic existing user, verifies private-by-default migration and preservation of the bio, and tests public discovery and owner-only profile settings. Personal Collections development upgrades from `0010_community_profiles` to `0011_personal_collections`, preserving a synthetic legacy watchlist row, and exercises watched status, duplicate-free collection membership, public access, profile privacy and deletion. Social Connections development upgrades from `0011_personal_collections` to `0012_social_connections`, preserves a synthetic watched film and collection membership, checks default relationship preferences, and exercises follows, friendship authorization, opt-in public counts, blocking and person following. Community Interactions development upgrades from `0012_social_connections` to `0013_community_interactions`, preserves a synthetic legacy review and report, and verifies reactions, reply placeholders, blocking and cleanup on the migrated schema. Activity and Notifications upgrades from `0013_community_interactions` to `0014_activity_notifications`, preserves a synthetic legacy comment, checks empty event tables and default preferences, and exercises notifications, deduplication, read-all, shared review activity, blocking and cleanup on the migrated schema. Community Refinement adds migration `0015_activity_audience` and verifies that existing category preferences are preserved while follower sharing defaults to off.
 
 **Never run it against your application or production database.** It deliberately leaves synthetic test records and schema in its input database. Use a newly created disposable database for each run; GitHub automatically removes the PostgreSQL service at the end of the job. The service password in the YAML is a throwaway CI password, not a secret or a local development credential.
 
@@ -28,7 +29,7 @@ docker compose exec web node --experimental-strip-types --test tests/*.test.mjs
 docker compose exec web npm run build
 ```
 
-After pushing your branch, check the repository's **Actions** tab and inspect the logs for each of the three jobs. The PostgreSQL smoke check runs on GitHub without touching your local Docker volume. Do not run the smoke module with the normal Compose `DATABASE_URL`.
+After pushing your branch, check the repository's **Actions** tab and inspect the logs for all four jobs. The PostgreSQL smoke check runs on GitHub without touching your local Docker volume. Do not run the smoke module with the normal Compose `DATABASE_URL`.
 
 ## Dependency caching and security
 
@@ -51,4 +52,22 @@ The badge reports CI for `main`; its status may differ from a feature-branch pul
 
 ## Merge policy
 
-Wait for all three jobs to pass on the pull request before merging. CI does not automatically enforce this policy; after the workflow has run, the repository owner can configure a branch ruleset or protection rule for `main` requiring the three named status checks. Configure the policy separately from this patch to avoid blocking the first workflow merge. Do not mark checks as required until GitHub has recorded their names.
+Wait for all four jobs to pass on the pull request before merging. CI does not automatically enforce this policy; after the workflow has run, the repository owner can configure a branch ruleset or protection rule for `main` requiring the four named status checks. Configure the policy separately from this patch to avoid blocking the first workflow merge. Do not mark checks as required until GitHub has recorded their names.
+
+## Community browser check
+
+From the repository root, install the frontend packages and backend requirements. Use Python 3.12 and Node 22. These PowerShell commands make an isolated Python environment in your temporary directory. Chromium runs the built frontend against the real API and a fresh migrated SQLite database.
+
+```powershell
+npm ci --prefix frontend
+$qaEnv = Join-Path $env:TEMP "cineatlas-browser-venv"
+py -3.12 -m venv $qaEnv
+$qaPython = Join-Path $qaEnv "Scripts/python.exe"
+& $qaPython -m pip install -r backend/requirements.txt playwright
+& $qaPython -m playwright install chromium
+Push-Location backend
+& $qaPython -m ci.community_browser
+Pop-Location
+```
+
+The check covers rating and watched state, hiding and revealing a spoiler with the keyboard, changing the feed audience, notification read counts and retention of keyboard focus after a refresh, returning to member search, and clearing that search when switching accounts within the same browser document. It uses both themes and desktop and mobile viewport sizes. The existing PostgreSQL job covers database upgrades, including preserving a pre-existing sharing preference at revision 0014.

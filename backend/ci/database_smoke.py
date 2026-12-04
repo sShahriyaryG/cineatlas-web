@@ -69,10 +69,14 @@ def main():
     command.upgrade(config, '0013_community_interactions')
     with engine.begin() as conn:
         legacy_comment = conn.execute(text("INSERT INTO review_comments (review_id,user_id,body,spoiler,hidden,deleted,created_at) VALUES (:review,:user,'Existing comment',true,false,false,CURRENT_TIMESTAMP) RETURNING id"), {'review':legacy_review,'user':legacy_user_id}).scalar_one()
+    command.upgrade(config, '0014_activity_notifications')
+    with engine.begin() as conn:
+        conn.execute(text('INSERT INTO activity_preferences (user_id,social,reactions,comments,share_reviews,share_collections) VALUES (:id,true,false,true,true,false)'), {'id': legacy_user_id})
     command.upgrade(config, 'head')
     with engine.connect() as conn:
         assert conn.execute(text('SELECT body FROM review_comments WHERE id=:id'), {'id':legacy_comment}).scalar_one()=='Existing comment'
-        for table in ('activity_preferences','notifications','activity_events'):
+        assert tuple(conn.execute(text('SELECT reactions,share_reviews,include_followers FROM activity_preferences WHERE user_id=:id'), {'id':legacy_user_id}).one()) == (False, True, False)
+        for table in ('notifications','activity_events'):
             assert conn.execute(text('SELECT COUNT(*) FROM '+table)).scalar_one()==0
         assert tuple(conn.execute(text('SELECT profile_public,allow_friend_requests,relationships_public FROM users WHERE id=:id'), {'id':legacy_user_id}).one()) == (False,True,False)
         assert conn.execute(text('SELECT COUNT(*) FROM collection_films WHERE collection_id=:cid AND movie_id=:film'), {'cid':legacy_collection,'film':movie_id}).scalar_one()==1
@@ -184,11 +188,14 @@ def main():
         print('PASS: social relationship lifecycle, privacy, block cleanup and catalog-person following.',flush=True)
         # Exercise the new interactions using the migrated schema and separate accounts.
         activity_prefs=checked_json(client.get('/api/me/activity/preferences',headers=headers))
-        assert activity_prefs==dict(social=True,reactions=True,comments=True,share_reviews=False,share_collections=False)
+        assert activity_prefs==dict(social=True,reactions=True,comments=True,share_reviews=False,share_collections=False,include_followers=False)
         activity_prefs['share_reviews']=True
         checked_json(client.patch('/api/me/activity/preferences',headers=headers,json=activity_prefs))
         checked_json(client.post(reverse,headers=peer_headers,json={'action':'follow'}))
         review=checked_json(client.post(f'/api/movies/{movie_id}/reviews',headers=headers,json={'title':'CI interaction review','body':'A meaningful review'}),201)['id']
+        assert checked_json(client.get('/api/me/activity',headers=peer_headers))['total'] == 0
+        activity_prefs['include_followers'] = True
+        checked_json(client.patch('/api/me/activity/preferences',headers=headers,json=activity_prefs))
         assert checked_json(client.get('/api/me/activity',headers=peer_headers))['items'][0]['href']==f'/movies/{movie_id}'
         assert checked_json(client.put(f'/api/reviews/{review}/reaction',headers=peer_headers,json={'value':'like'}))['likes']==1
         assert 'review_like' in {n['kind'] for n in checked_json(client.get('/api/me/notifications',headers=headers))['items']}

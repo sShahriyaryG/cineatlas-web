@@ -16,7 +16,7 @@ from .social_access import blocked, visible_to
 from .catalog_lock import lock_catalog
 
 router = APIRouter(prefix='/api')
-DEFAULTS = dict(social=True, reactions=True, comments=True, share_reviews=False, share_collections=False)
+DEFAULTS = dict(social=True, reactions=True, comments=True, share_reviews=False, share_collections=False, include_followers=False)
 CATEGORIES = {'social': ('follow','friend_request','friend_accepted'),
               'reactions': ('review_like','comment_like'), 'comments': ('review_comment','comment_reply')}
 CATEGORY = {kind: category for category, kinds in CATEGORIES.items() for kind in kinds}
@@ -28,6 +28,7 @@ class Preferences(BaseModel):
     comments: bool
     share_reviews: bool
     share_collections: bool
+    include_followers: bool = False
 
 class NotificationAction(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -158,7 +159,7 @@ def get_preferences(user:User=Depends(current_user),db:Session=Depends(get_db)):
 @router.patch('/me/activity/preferences')
 def set_preferences(payload:Preferences,user:User=Depends(current_user),db:Session=Depends(get_db)):
     lock_user(db,user)
-    values=payload.model_dump(); row=db.get(ActivityPreferences,user.id)
+    values=payload.model_dump(exclude_unset=True); row=db.get(ActivityPreferences,user.id)
     if not row: db.add(ActivityPreferences(user_id=user.id,**values))
     else:
         for key,value in values.items(): setattr(row,key,value)
@@ -167,7 +168,7 @@ def set_preferences(payload:Preferences,user:User=Depends(current_user),db:Sessi
             db.execute(update(Notification).where(Notification.recipient_id==user.id,Notification.kind.in_(kinds)).values(dismissed=True))
     for key,subject in [('share_reviews',ActivityEvent.review_id),('share_collections',ActivityEvent.collection_id)]:
         if not values[key]: db.execute(delete(ActivityEvent).where(ActivityEvent.actor_id==user.id,subject.is_not(None)))
-    db.commit(); return values
+    db.commit(); return preferences(db, user.id)
 
 
 @router.get('/me/notifications')
@@ -203,7 +204,9 @@ def change_notification(identity:int,payload:NotificationAction,user:User=Depend
 
 @router.get('/me/activity')
 def activity_feed(page:int=Query(1,ge=1,le=100000),size:int=Query(12,ge=1,le=50),user:User=Depends(current_user),db:Session=Depends(get_db)):
-    following=select(UserFollow.followed_id).where(UserFollow.follower_id==user.id)
+    following = (select(UserFollow.followed_id)
+                 .join(ActivityPreferences, ActivityPreferences.user_id == UserFollow.followed_id)
+                 .where(UserFollow.follower_id == user.id, ActivityPreferences.include_followers.is_(True)))
     friends=select(case((Friendship.low_id==user.id,Friendship.high_id),else_=Friendship.low_id)).where(
         or_(Friendship.low_id==user.id,Friendship.high_id==user.id),Friendship.status=='accepted')
     stmt=visible_to(select(ActivityEvent).join(User,User.id==ActivityEvent.actor_id).where(

@@ -14,12 +14,15 @@ def create(client, h, title='Cinema', public=False):
 def path(identity): return f'/api/me/collections/{identity}'
 
 
-def test_watched_watchlist_rating_independent(client):
+def test_rating_marks_watched_without_changing_watchlist(client):
     seed();h=headers(client)
     assert client.get('/api/me/watched').status_code==401
     assert client.put('/api/me/watchlist/1',headers=h).status_code==200
     assert client.put('/api/movies/2/rating',headers=h,json={'score':8}).status_code==200
-    assert client.get('/api/me/watched',headers=h).json()['total']==0
+    assert client.put('/api/movies/2/rating',headers=h,json={'score':9}).status_code==200
+    assert client.get('/api/me/watched',headers=h).json()['total']==1
+    assert client.delete('/api/me/watched/2',headers=h).json()['watched'] is False
+    assert len(client.get('/api/me/ratings',headers=h).json()) == 1
     for _ in range(2): assert client.put('/api/me/watched/1',headers=h).json()['watched'] is True
     assert client.get('/api/me/watched',headers=h).json()['total']==1
     assert client.get('/api/me/watchlist',headers=h).json()[0]['id']==1
@@ -122,3 +125,22 @@ def test_admin_cleanup_does_not_leave_collection_orphans(client):
     assert client.delete(f'/api/admin/members/{uid}?confirmation=DELETE',headers=admin).status_code==204
     with SessionLocal() as db:
         assert db.get(Collection,i) is None and db.get(CollectionFilm,(i,2)) is None and db.get(WatchedFilm,(uid,2)) is None
+
+
+def test_rating_preserves_original_watched_date_and_order(client):
+    seed()
+    owner = headers(client)
+    for film in (1, 2):
+        assert client.put(f'/api/me/watched/{film}', headers=owner).status_code == 200
+
+    def watched_dates():
+        with SessionLocal() as db:
+            return dict(db.execute(select(WatchedFilm.movie_id, WatchedFilm.added_at)).all())
+
+    before = watched_dates()
+    for score in (7, 9):
+        assert client.put('/api/movies/1/rating', headers=owner, json={'score': score}).status_code == 200
+    assert watched_dates() == before
+    watched = client.get('/api/me/watched', headers=owner)
+    assert watched.status_code == 200
+    assert [film['id'] for film in watched.json()['items']] == [2, 1]

@@ -2,6 +2,15 @@
 
 Notable CineAtlas development milestones are documented here. CineAtlas is a **development and portfolio project**, not a production deployment. Release entries summarize implemented functionality; they do not imply that every dataset is bundled or that future roadmap features are available.
 
+## v0.7.0 — The Cinema Community
+
+- Member profiles, avatars and privacy settings, custom public/private collections, watched status, member follows, friendships, blocking and catalog-person follows.
+- Review and comment reactions, spoiler controls, discussion moderation, activity feeds and private notifications with unread counts.
+- Sharing remains opt-in per category. Accepted friends are the default audience. The author can include followers or withdraw that access for existing events.
+- Rating a film also marks it watched. Existing watched marks keep their timestamps. Older ratings are preserved without adding historical watched entries.
+- Member and collection pages return to the preceding in-app page. Member searches survive a visit to a profile and clear on account change. Background feed refreshes preserve focus on surviving rows.
+- Upgrade from the activity stage to Alembic head `0015_activity_audience`. Existing sharing choices are retained and follower access is opt-in. Regression coverage includes audience filtering before pagination and preserving watched order after re-rating. The Chromium check runs against a disposable database and covers notification focus and account changes without a reload.
+
 ## v0.6.0 — The Cinema Archive
 
 ### Added

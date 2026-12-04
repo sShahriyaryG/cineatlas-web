@@ -1,6 +1,6 @@
-# Social connections (v0.7 development)
+# Social connections
 
-Social relationships are independent of profile visibility, personal collections and ratings. The API version remains 0.6.0 until the v0.7 release. Migration `0012_social_connections` adds four relationship tables and two user preferences, with no backfill of relationships and no changes to existing profile or library records.
+Social relationships are independent of profile visibility, personal collections and ratings. Migration `0012_social_connections` adds four relationship tables and two user preferences, with no backfill of relationships and no changes to existing profile or library records.
 
 ## User experience
 

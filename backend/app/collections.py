@@ -174,11 +174,16 @@ def watched(params: dict = Depends(page_params), user: User = Depends(current_us
     return items_page(db, WatchedFilm, WatchedFilm.user_id == user.id, **params)
 
 
+def ensure_watched(db, user_id, movie_id):
+    if not db.get(WatchedFilm, (user_id, movie_id)):
+        db.add(WatchedFilm(user_id=user_id, movie_id=movie_id))
+
+
 @router.put('/me/watched/{movie_id}')
 def mark_watched(movie_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     lock_owner(db, user); require_movie(db, movie_id)
-    if not db.get(WatchedFilm, (user.id, movie_id)):
-        db.add(WatchedFilm(user_id=user.id, movie_id=movie_id)); db.commit()
+    ensure_watched(db, user.id, movie_id)
+    db.commit()
     return {'watched': True}
 
 
