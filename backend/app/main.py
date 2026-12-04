@@ -18,6 +18,7 @@ from .profiles import router as profiles_router
 from .collections import router as collections_router
 from .social import router as social_router
 from .social_access import visible_to
+from .interactions import router as interactions_router, review_out, review_access, cleanup_reviews, mutation, ReviewEdit
 from .models import WatchedFilm, CollectionFilm
 from .audit import log_action
 from .metadata import (MovieMetadataPatch, PersonMetadataPatch, CreditRole, movie_summary,
@@ -40,6 +41,7 @@ app.include_router(admin_router)
 app.include_router(profiles_router)
 app.include_router(collections_router)
 app.include_router(social_router)
+app.include_router(interactions_router)
 app.add_middleware(CORSMiddleware,allow_origins=list(WEB_ORIGINS),allow_credentials=True,allow_methods=['GET','POST','PUT','DELETE','PATCH'],allow_headers=['Authorization','Content-Type','X-Auth-Transport','X-Session-ID'])
 
 @app.middleware('http')
@@ -81,10 +83,7 @@ class MovieInput(BaseModel):
         if '\x00' in value: raise ValueError('Invalid label')
         return value
 class ScoreInput(BaseModel): score:int=Field(ge=1,le=10)
-class ReviewInput(BaseModel):
-    title:str=Field(min_length=1,max_length=140)
-    body:str=Field(min_length=5,max_length=5000)
-    spoiler:bool=False
+class ReviewInput(ReviewEdit): pass
 class SuggestionInput(BaseModel):
     synopsis:str=Field(min_length=5,max_length=10000)
     reason:str=Field(min_length=5,max_length=1000)
@@ -264,6 +263,8 @@ def delete_movie(movie_id:int,db:Session=Depends(get_db),user:User=Depends(requi
     lock_catalog(db)
     m=must_movie(db,movie_id)
     review_ids=select(Review.id).where(Review.movie_id==movie_id)
+    comment_history=cleanup_reviews(db,review_ids,archive=True)
+    if comment_history:log_action(db,user,'catalog.movie.delete_comment_reports','movie',movie_id,m.title,{'comment_reports':comment_history})
     db.query(Report).filter(Report.review_id.in_(review_ids)).delete(synchronize_session=False)
     for model in [Rating,Review,Watchlist,WatchedFilm,CollectionFilm,EditSuggestion,MovieSource,MovieEnrichmentField]:db.query(model).filter(model.movie_id==movie_id).delete(synchronize_session=False)
     # Language/country associations have ORM delete-orphan cascades. Explicitly
@@ -279,22 +280,27 @@ def rate(movie_id:int,payload:ScoreInput,user:User=Depends(current_user),db:Sess
     else:db.add(Rating(user_id=user.id,movie_id=movie_id,score=payload.score))
     db.commit();return movie_out(db,must_movie(db,movie_id))
 @app.get('/api/movies/{movie_id}/reviews')
-def reviews(movie_id:int,viewer:User|None=Depends(optional_user),db:Session=Depends(get_db)):
+def reviews(movie_id:int,sort:Literal['recent','oldest','liked','discussed']='recent',viewer:User|None=Depends(optional_user),db:Session=Depends(get_db)):
     must_movie(db,movie_id)
-    items=db.scalars(visible_to(select(Review).options(selectinload(Review.user)).where(Review.movie_id==movie_id,Review.hidden==False),Review.user_id,viewer).order_by(Review.created_at.desc())).all()
-    return [{'id':r.id,'username':r.user.username,'profile_id':r.user_id if r.user.is_active and r.user.profile_public else None,'title':r.title,'body':r.body,'spoiler':r.spoiler,'created_at':r.created_at.isoformat()} for r in items]
+    items=db.scalars(visible_to(select(Review).options(selectinload(Review.user)).where(Review.movie_id==movie_id,Review.hidden==False),Review.user_id,viewer).order_by(Review.created_at.desc(),Review.id.desc())).all()
+    data=[review_out(db,r,viewer) for r in items]
+    if sort=='oldest':data.reverse()
+    elif sort=='liked':data.sort(key=lambda r:r['likes'],reverse=True)
+    elif sort=='discussed':data.sort(key=lambda r:r['comment_count'],reverse=True)
+    return data
 @app.post('/api/movies/{movie_id}/reviews',status_code=201)
 def write_review(movie_id:int,payload:ReviewInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
-    must_movie(db,movie_id);r=Review(movie_id=movie_id,user_id=user.id,**payload.model_dump());db.add(r);db.commit();return {'id':r.id}
+    mutation(db,user);must_movie(db,movie_id);r=Review(movie_id=movie_id,user_id=user.id,**payload.model_dump());db.add(r);db.commit();return {'id':r.id}
 @app.delete('/api/reviews/{review_id}',status_code=204)
 def remove_review(review_id:int,user:User=Depends(current_user),db:Session=Depends(get_db)):
-    r=db.get(Review,review_id)
+    mutation(db,user);r=db.get(Review,review_id)
     if not r:raise HTTPException(404,'Review not found')
     if user.id!=r.user_id and user.role!='admin':raise HTTPException(403,'Not authorized')
-    db.delete(r);db.commit();return Response(status_code=204)
+    if db.scalar(select(Report.id).where(Report.review_id==review_id).limit(1)):raise HTTPException(409,'Review has report history; contact an administrator')
+    cleanup_reviews(db,[review_id]);db.delete(r);db.commit();return Response(status_code=204)
 @app.post('/api/reviews/{review_id}/reports',status_code=201)
 def report_review(review_id:int,payload:ReportInput,user:User=Depends(current_user),db:Session=Depends(get_db)):
-    if not db.get(Review,review_id):raise HTTPException(404,'Review not found')
+    mutation(db,user);review_access(db,review_id,user)
     r=Report(review_id=review_id,user_id=user.id,reason=payload.reason);db.add(r);db.commit();return {'id':r.id}
 
 @app.get('/api/me/watchlist')
@@ -383,6 +389,7 @@ def reports(user:User=Depends(require_role('admin')),db:Session=Depends(get_db))
     return [{'id':r.id,'review_id':r.review_id,'review_title':db.get(Review,r.review_id).title,'review_body':db.get(Review,r.review_id).body,'movie_title':db.get(Movie,db.get(Review,r.review_id).movie_id).title,'reported_by':db.get(User,r.user_id).username,'reason':r.reason,'status':r.status} for r in db.scalars(select(Report).order_by(Report.id.desc()))]
 @app.post('/api/admin/reports/{id}/{decision}')
 def decide_report(id:int,decision:str,user:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
+    mutation(db,user)
     if decision not in ('dismissed','hidden'):raise HTTPException(422,'Invalid decision')
     r=db.get(Report,id)
     if not r:raise HTTPException(404,'Report not found')

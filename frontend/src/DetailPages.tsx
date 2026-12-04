@@ -1,18 +1,17 @@
-import {PersonFollowButton,BlockReviewAuthor} from './Social';
+import {PersonFollowButton} from './Social';
 import {MovieMembership} from './Collections';
 import {useEffect,useState} from 'react';
 import {ArrowLeft,Bookmark,Star,Clock,Film,ChevronRight} from 'lucide-react';
 import {NavigationLink,type Navigate} from './NavigationLink';
-import {moviePath,memberPath} from './navigation';
+import {moviePath} from './navigation';
 import type {BackNavigation} from './useNavigation';
 import {Poster} from './CatalogCards';
 import {useResource} from './useResource';
 import {Portrait,MovieArchive,PersonFacts,ClassificationLinks,MetadataStatus} from './ArchiveMetadata';
 import type {MovieMetadata,PersonMetadata} from './catalogTypes';
 import {MovieCredits} from './MovieCredits';
-import {ReviewForm} from './ReviewForm';
-import {ReviewReport} from './ReviewReport';
-import {groupFilmography,roleLabel,type Api,type Movie,type User,type Review,type Person} from './catalogTypes';
+import {Reviews} from './Interactions';
+import {groupFilmography,roleLabel,type Api,type Movie,type User,type Person} from './catalogTypes';
 
 function Back({back}:{back:BackNavigation}){return <button type="button" className="back-link" onClick={back.goBack}><ArrowLeft size={17}/> {back.hasPrevious?'Back':'Discover films'}</button>}
 export function PageMessage({title,description,back,retry}:{title:string;description:string;back:BackNavigation;retry?:()=>void}){return <section className="main-content subpage"><Back back={back}/><div className="empty" role="status"><Film size={36}/><h1>{title}</h1><p>{description}</p>{retry&&<button className="primary" onClick={retry}>Try again</button>}</div></section>}
@@ -42,14 +41,6 @@ export function MoviePage({id,request,navigate,back,user,saved,watchState,onSign
     {metadata.result.status==='ready'?<MovieArchive data={metadata.result.data} navigate={navigate}/>:<MetadataStatus result={metadata.result} retry={metadata.retry}/>}
     <div className="detail-layout"><MovieCredits movieId={id} request={request} navigate={navigate}/><Reviews movieId={id} navigate={navigate} request={request} user={user} onSignIn={onSignIn} notify={notify}/></div>
   </article>;
-}
-function Reviews({movieId,request,user,onSignIn,notify,navigate}:{movieId:number;request:Api;navigate:Navigate;user:User|null;onSignIn:()=>void;notify:(message:string)=>void}){
-  const reviews=useResource<Review[]>(request,`/movies/${movieId}/reviews`);
-  const result=reviews.result;
-  return <section className="reviews-section" aria-labelledby="reviews-heading"><div className="reviews-header"><h2 id="reviews-heading">Community reviews {result.status==='ready'&&<span>{result.data.length}</span>}</h2></div>
-  {user?<ReviewForm key={user.id} onSubmit={async payload=>{await request(`/movies/${movieId}/reviews`,{method:'POST',body:JSON.stringify(payload)});reviews.retry();notify('Review published')}}/>:<div className="review-signin"><p className="muted">Sign in to share your thoughts on this film.</p><button className="secondary-button" onClick={onSignIn}>Sign in</button></div>}
-  {result.status==='loading'?<p role="status" className="muted">Loading reviews…</p>:result.status==='error'?<div role="alert" className="muted">Reviews could not be loaded. <button className="text-link" onClick={reviews.retry}>Try again</button></div>:result.data.length===0?<p className="muted">No reviews yet. Start the conversation.</p>:result.data.map(r=><div className="review" key={r.id}><div className="review-top"><strong>{r.profile_id?<NavigationLink href={memberPath(r.profile_id)} navigate={navigate}>{r.username}</NavigationLink>:r.username}</strong><span>{new Date(r.created_at).toLocaleDateString()}</span></div><h4>{r.title}</h4>{r.spoiler?<details><summary>Contains spoilers — reveal review</summary><p>{r.body}</p></details>:<p>{r.body}</p>}<ReviewReport key={`${user?.id??'guest'}-${r.id}`} reviewId={r.id} signedIn={!!user} onSignIn={onSignIn} onReport={reason=>request(`/reviews/${r.id}/reports`,{method:'POST',body:JSON.stringify({reason})})}/>{user&&user.username!==r.username&&<BlockReviewAuthor id={r.id} request={request} onBlocked={reviews.retry}/>}</div>)}
-  </section>;
 }
 export function PersonPage({id,request,navigate,back,signedIn}:{id:number;request:Api;navigate:Navigate;back:BackNavigation;signedIn:boolean}){
   const person=useResource<Person>(request,`/persons/${id}`);
