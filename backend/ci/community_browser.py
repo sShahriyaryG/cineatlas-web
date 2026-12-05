@@ -50,6 +50,22 @@ def exercise(origin, password, film_id, author_headers, follower_headers):
         page.goto(f'{origin}/notifications')
         audience = page.get_by_label('Who can see my shared activity?')
         expect(audience).to_have_value('friends')
+        # A text-field width rule once stretched these native checkboxes across the row.
+        choices = page.locator('.community-panel .community-radio input[type="checkbox"]')
+        expect(choices).to_have_count(5)
+        for width, theme in [(390, 'light'), (1280, 'dark')]:
+            page.set_viewport_size({'width':width, 'height':844})
+            page.get_by_label('Appearance').select_option(theme)
+            for box in choices.all():
+                assert box.evaluate("""input => {
+                    const control = input.getBoundingClientRect();
+                    const text = document.createRange();
+                    text.selectNodeContents(input.nextSibling);
+                    const first = text.getClientRects()[0];
+                    return control.width > 0 && control.width <= 24 &&
+                        first.left >= control.right && first.left - control.right <= 16 &&
+                        Math.abs((control.top + control.bottom - first.top - first.bottom) / 2) <= 4;
+                }"""), f'Misaligned preference at {width}px: {box.get_attribute("type")}'
         page.get_by_label('New reviews', exact=True).check()
         page.get_by_role('button', name='Save preferences').click()
         expect(page.get_by_text('Preferences saved.')).to_be_visible()
