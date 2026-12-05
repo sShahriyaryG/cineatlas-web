@@ -262,4 +262,6 @@ CineAtlas is a development/portfolio project, not a production-ready service or 
 | v0.9.0 | Production readiness, security, performance and accessibility |
 | v1.0.0 | Complete movie-platform release |
 
+[Detailed v1.0.0 release plan and acceptance checklist](docs/v1.0-release-plan.md)
+
 v0.7.0 includes Community Profiles, Personal Collections, Social Connections, Community Interactions, Activity and Notifications, and Community Refinement. v0.8.0 adds personalized recommendations and Wikidata snapshot synchronization. v0.9.0 adds a release image, database readiness checks, dependency constraints, batch rating lookups and keyboard refinements. Next is v1.0.0, the complete movie-platform release. TV series are outside the v1.0 movie-platform scope; hosting and catalog expansion targets remain undecided.
